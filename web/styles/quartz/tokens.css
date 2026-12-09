@@ -1,0 +1,144 @@
+/* ==========================================================================
+   QUARTZ DESIGN TOKENS
+   Scope: [data-style="quartz"] with [data-mode="dark"] (default) or [data-mode="light"].
+   ========================================================================== */
+
+[data-style="quartz"] {
+  --qz-font-sans: var(--font-geist-sans, "Geist"), system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --qz-font-mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+
+  /* Type scale (px) */
+  --qz-fs-11: 11px;
+  --qz-fs-12: 12px;
+  --qz-fs-13: 13px;
+  --qz-fs-14: 14px;
+  --qz-fs-16: 16px;
+  --qz-fs-18: 18px;
+  --qz-fs-21: 21px;
+
+  /* Spacing scale */
+  --qz-sp-1: 4px;
+  --qz-sp-2: 8px;
+  --qz-sp-3: 12px;
+  --qz-sp-4: 16px;
+  --qz-sp-5: 20px;
+  --qz-sp-6: 24px;
+  --qz-sp-8: 32px;
+  --qz-sp-12: 48px;
+
+  /* Radius scale */
+  --qz-r-sm: 4px;
+  --qz-r-md: 8px;
+  --qz-r-lg: 12px;
+  --qz-r-pill: 999px;
+
+  /* Motion */
+  --qz-dur-fast: 0.12s;
+  --qz-dur-base: 0.22s;
+  --qz-ease: ease;
+
+  /* Dark mode defaults */
+  color-scheme: dark;
+  --qz-bg: #000000;
+  --qz-panel: #0a0a0a;
+  --qz-panel-2: #171717;
+  --qz-border: rgba(255, 255, 255, 0.14);
+  --qz-text: #ededed;
+  --qz-text-dim: #a1a1a1;
+  --qz-text-faint: #7d7d7d;
+  --qz-accent: #3291ff;
+  --qz-accent-hover: #3b7aef;
+  --qz-accent-dim: #0e2a47;
+  --qz-on-accent: #000000;
+
+  --qz-ok: #4ade80;
+  --qz-warn: #fbbf24;
+  --qz-err: #ff5b4f;
+  --qz-info: #3291ff;
+
+  /* Standardized semantic aliases */
+  --qz-surface: var(--qz-panel);
+  --qz-surface-raised: var(--qz-panel-2);
+  --qz-border-strong: rgba(255, 255, 255, 0.24);
+  --qz-text-muted: var(--qz-text-dim);
+  --qz-text-subtle: var(--qz-text-faint);
+  --qz-success: var(--qz-ok);
+  --qz-warning: var(--qz-warn);
+  --qz-danger: var(--qz-err);
+  --qz-surf-1: var(--qz-panel);
+  --qz-surf-2: var(--qz-panel-2);
+  --qz-surf-3: #222222;
+  --qz-line: var(--qz-border);
+  --qz-line-2: var(--qz-border-strong);
+  --qz-txt: var(--qz-text);
+  --qz-mut: var(--qz-text-dim);
+  --qz-dim: var(--qz-text-faint);
+
+  --qz-draft: #6b7280;
+  --qz-in-progress: #3291ff;
+  --qz-in-review: #f59e0b;
+  --qz-approved: #10b981;
+  --qz-rejected: #ff5b4f;
+  --qz-on-status: #000000;
+
+  --qz-shadow-pop: 0 6px 16px rgba(0, 0, 0, 0.4);
+  --qz-shadow-menu: 0 14px 30px rgba(0, 0, 0, 0.45);
+  --qz-shadow-drawer: -20px 0 40px rgba(0, 0, 0, 0.45);
+  --qz-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --qz-scrim: rgba(0, 0, 0, 0.6);
+
+  font-family: var(--qz-font-sans);
+  color: var(--qz-text);
+}
+
+/* Light mode */
+[data-style="quartz"][data-mode="light"] {
+  color-scheme: light;
+  --qz-bg: #fafafa;
+  --qz-panel: #ffffff;
+  --qz-panel-2: #f2f2f2;
+  --qz-border: rgba(0, 0, 0, 0.12);
+  --qz-text: #171717;
+  --qz-text-dim: #4d4d4d;
+  --qz-text-faint: #6b6b6b;
+  --qz-accent: #0072f5;
+  --qz-accent-hover: #0f48b3;
+  --qz-accent-dim: #ebf5ff;
+  --qz-on-accent: #ffffff;
+
+  --qz-ok: #15803d;
+  --qz-warn: #b45309;
+  --qz-err: #dc2626;
+  --qz-info: #0072f5;
+
+  /* Standardized semantic aliases (light mode) */
+  --qz-surface: var(--qz-panel);
+  --qz-surface-raised: var(--qz-panel-2);
+  --qz-border-strong: rgba(0, 0, 0, 0.22);
+  --qz-text-muted: var(--qz-text-dim);
+  --qz-text-subtle: var(--qz-text-faint);
+  --qz-success: var(--qz-ok);
+  --qz-warning: var(--qz-warn);
+  --qz-danger: var(--qz-err);
+  --qz-surf-1: var(--qz-panel);
+  --qz-surf-2: var(--qz-panel-2);
+  --qz-surf-3: #e5e5e5;
+  --qz-line: var(--qz-border);
+  --qz-line-2: var(--qz-border-strong);
+  --qz-txt: var(--qz-text);
+  --qz-mut: var(--qz-text-dim);
+  --qz-dim: var(--qz-text-faint);
+
+  --qz-draft: #6b7280;
+  --qz-in-progress: #0a72ef;
+  --qz-in-review: #b45309;
+  --qz-approved: #15803d;
+  --qz-rejected: #dc2626;
+  --qz-on-status: #ffffff;
+
+  --qz-shadow-pop: 0 6px 16px rgba(0, 0, 0, 0.16);
+  --qz-shadow-menu: 0 14px 30px rgba(0, 0, 0, 0.18);
+  --qz-shadow-drawer: -20px 0 40px rgba(0, 0, 0, 0.18);
+  --qz-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.16);
+  --qz-scrim: rgba(0, 0, 0, 0.45);
+}

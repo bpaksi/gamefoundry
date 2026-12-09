@@ -8,9 +8,13 @@ from app.db import get_asset, get_stats, replace_catalog, search_assets
 from app.indexer import normalize_record
 from app.projects import (
     build_prompt_pack,
+    delete_pack_asset,
+    list_pack_assets,
+    list_packs,
     list_projects,
     load_project_context,
     save_project_context,
+    upsert_pack_asset,
 )
 
 
@@ -61,16 +65,83 @@ def test_normalize_and_search(tmp_path: Path) -> None:
     assert any(l["name"] == "CC0" for l in final_stats["licenses"])
 
 
+def test_multi_pack_and_single_pack_tracking(tmp_path: Path) -> None:
+    # Multi-pack project (DarkTower style)
+    dt = tmp_path / "DarkTower"
+    base_pack = dt / "packs" / "base"
+    (base_pack / "assets").mkdir(parents=True)
+    (base_pack / "assets" / "snd.battle_start.m4a").write_bytes(b"audio")
+    (base_pack / "pack.yaml").write_text(
+        """
+pack_id: base
+title: Base Pack
+assets:
+  - {id: snd.battle_start, type: sfx, target: storyboard, status: final, path: assets/snd.battle_start.m4a}
+  - {id: portrait.hero-a, type: portrait, target: ipad, status: missing, path: assets/portrait.hero-a.webp}
+""",
+        encoding="utf-8",
+    )
+
+    dracula_pack = dt / "packs" / "dracula"
+    (dracula_pack / "assets").mkdir(parents=True)
+    (dracula_pack / "pack.yaml").write_text(
+        "pack_id: dracula\ntitle: The Count of Vellmoor\ncover: assets/cover.png\n",
+        encoding="utf-8",
+    )
+    (dracula_pack / "cast.yaml").write_text(
+        "- id: count\n  name: The Count\n  voice: {provider: gemini-tts, name: Algieba, style: menacing}\n  portrait: por.count\n",
+        encoding="utf-8",
+    )
+
+    # Single-pack project (Gilt-Frame style)
+    gf = tmp_path / "Gilt-Frame"
+    gf.mkdir()
+
+    projects = {p["name"]: p for p in list_projects(tmp_path)}
+    assert projects["DarkTower"]["has_packs"] is True
+    assert projects["DarkTower"]["pack_count"] == 2
+    assert projects["Gilt-Frame"]["has_packs"] is False
+    assert projects["Gilt-Frame"]["pack_count"] == 1
+
+    dt_packs = list_packs("DarkTower", tmp_path)
+    assert [p["id"] for p in dt_packs] == ["base", "dracula"]
+
+    base_assets = list_pack_assets("DarkTower", "base", tmp_path)
+    assert base_assets["summary"]["total"] == 2
+    assert base_assets["summary"]["exists_on_disk"] == 1
+    assert base_assets["summary"]["missing"] == 1
+
+    dracula_assets = list_pack_assets("DarkTower", "dracula", tmp_path)
+    ids = {a["id"] for a in dracula_assets["items"]}
+    assert {"cover", "por.count", "voice.count"}.issubset(ids)
+
+    # Single-pack tracking via .gamefoundry/assets/default.yaml
+    gf_packs = list_packs("Gilt-Frame", tmp_path)
+    assert len(gf_packs) == 1 and gf_packs[0]["is_single_pack"] is True
+
+    updated = upsert_pack_asset(
+        "Gilt-Frame",
+        "default",
+        {"id": "sfx.chime", "title": "Gallery Chime", "kind": "sfx", "path": "assets/chime.wav", "status": "missing"},
+        tmp_path,
+    )
+    assert updated["summary"]["total"] == 1
+    assert updated["items"][0]["file_exists"] is False
+
+    # Create file on disk and verify live existence tracking
+    (gf / "assets").mkdir()
+    (gf / "assets" / "chime.wav").write_bytes(b"RIFF")
+    refreshed = list_pack_assets("Gilt-Frame", "default", tmp_path)
+    assert refreshed["items"][0]["file_exists"] is True
+
+    after_delete = delete_pack_asset("Gilt-Frame", "default", "sfx.chime", tmp_path)
+    assert after_delete["summary"]["total"] == 0
+
+
 def test_project_context_and_prompt_pack(tmp_path: Path) -> None:
     game_dir = tmp_path / "bloodtower"
     game_dir.mkdir()
     (game_dir / ".git").mkdir()
-
-    projects = list_projects(tmp_path)
-    assert len(projects) == 1
-    assert projects[0]["name"] == "bloodtower"
-    assert projects[0]["has_context"] is False
-    assert projects[0]["is_git_repo"] is True
 
     saved = save_project_context(
         "bloodtower",
@@ -94,6 +165,7 @@ def test_project_context_and_prompt_pack(tmp_path: Path) -> None:
         asset_kind="image",
         idea="Burgomaster stair at dawn",
         context=loaded,
+        asset_id="painting.n1-house",
         references=[
             {
                 "title": "Gothic Castle Tileset",
@@ -105,5 +177,5 @@ def test_project_context_and_prompt_pack(tmp_path: Path) -> None:
         ],
     )
     assert "oil painting, candlelit" in pack["prompt"]
-    assert pack["asset_job_snippet"]["id"] == "picture.burgomaster-stair-at-dawn"
+    assert pack["asset_job_snippet"]["id"] == "painting.n1-house"
     assert "Gothic Castle Tileset" in pack["markdown"]

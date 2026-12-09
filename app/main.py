@@ -14,20 +14,24 @@ from app.db import get_asset, get_stats, init_db, search_assets
 from app.indexer import run_index
 from app.projects import (
     build_prompt_pack,
+    delete_pack_asset,
+    list_pack_assets,
+    list_packs,
     list_projects,
     load_project_context,
     save_project_context,
+    upsert_pack_asset,
 )
 
-STATIC_DIR = Path(__file__).parent / "static"
+APP_DIR = Path(__file__).parent
+WEB_OUT_DIR = APP_DIR.parent / "web" / "out"
+FALLBACK_STATIC_DIR = APP_DIR / "static"
 
 app = FastAPI(
     title="gamefoundry",
-    description="Local-first OpenGameArt explorer, repo-native Style Bible, and Prompt + Reference Pack workbench.",
-    version="0.1.0",
+    description="Project-driven game asset workbench, OpenGameArt explorer, and Prompt + Reference Pack builder.",
+    version="0.2.0",
 )
-
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 _index_lock = threading.Lock()
 _index_state: dict[str, Any] = {
@@ -55,9 +59,27 @@ class ProjectContextPayload(BaseModel):
     pinned_assets: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class PackAssetPayload(BaseModel):
+    id: str = ""
+    title: str = Field(..., min_length=1)
+    kind: Literal["image", "sfx", "voice", "music"] = "image"
+    path: str = ""
+    status: Literal["missing", "draft", "final"] = "missing"
+    notes: str = ""
+
+
+class PackAssetPatch(BaseModel):
+    title: str | None = None
+    kind: Literal["image", "sfx", "voice", "music"] | None = None
+    path: str | None = None
+    status: Literal["missing", "draft", "final"] | None = None
+    notes: str | None = None
+
+
 class PromptPackRequest(BaseModel):
     project: str | None = None
-    asset_kind: Literal["image", "sfx", "voice"] = "image"
+    asset_id: str | None = None
+    asset_kind: Literal["image", "sfx", "voice", "music"] = "image"
     idea: str = Field(..., min_length=1)
     reference_ids: list[int] = Field(default_factory=list)
 
@@ -65,11 +87,6 @@ class PromptPackRequest(BaseModel):
 @app.on_event("startup")
 def _startup() -> None:
     init_db(DB_PATH)
-
-
-@app.get("/", include_in_schema=False)
-def index_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/api/stats")
@@ -159,6 +176,48 @@ def api_list_projects() -> dict[str, Any]:
     return {"projects_dir": str(PROJECTS_DIR), "projects": list_projects(PROJECTS_DIR)}
 
 
+@app.get("/api/projects/{name}/packs")
+def api_list_packs(name: str) -> dict[str, Any]:
+    try:
+        return {"project": name, "packs": list_packs(name, PROJECTS_DIR)}
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/projects/{name}/packs/{pack_id}/assets")
+def api_list_pack_assets(name: str, pack_id: str) -> dict[str, Any]:
+    try:
+        return list_pack_assets(name, pack_id, PROJECTS_DIR)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/projects/{name}/packs/{pack_id}/assets")
+def api_upsert_pack_asset(name: str, pack_id: str, payload: PackAssetPayload) -> dict[str, Any]:
+    try:
+        return upsert_pack_asset(name, pack_id, payload.model_dump(), PROJECTS_DIR)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.patch("/api/projects/{name}/packs/{pack_id}/assets/{asset_id:path}")
+def api_patch_pack_asset(name: str, pack_id: str, asset_id: str, payload: PackAssetPatch) -> dict[str, Any]:
+    try:
+        data = {k: v for k, v in payload.model_dump().items() if v is not None}
+        data["id"] = asset_id
+        return upsert_pack_asset(name, pack_id, data, PROJECTS_DIR)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.delete("/api/projects/{name}/packs/{pack_id}/assets/{asset_id:path}")
+def api_delete_pack_asset(name: str, pack_id: str, asset_id: str) -> dict[str, Any]:
+    try:
+        return delete_pack_asset(name, pack_id, asset_id, PROJECTS_DIR)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.get("/api/projects/{name}/context")
 def api_get_project_context(name: str) -> dict[str, Any]:
     try:
@@ -195,4 +254,16 @@ def api_prompt_pack(payload: PromptPackRequest) -> dict[str, Any]:
         idea=payload.idea,
         context=ctx,
         references=refs,
+        asset_id=payload.asset_id,
     )
+
+
+# Serve Next.js static export (web/out) when built, otherwise fallback to app/static
+if (WEB_OUT_DIR / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=str(WEB_OUT_DIR), html=True), name="web")
+elif FALLBACK_STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(FALLBACK_STATIC_DIR)), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def index_page() -> FileResponse:
+        return FileResponse(FALLBACK_STATIC_DIR / "index.html")

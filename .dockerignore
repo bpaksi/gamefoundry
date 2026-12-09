@@ -1,0 +1,9 @@
+.git
+data
+projects
+web/node_modules
+web/.next
+web/out
+__pycache__
+.pytest_cache
+.env
