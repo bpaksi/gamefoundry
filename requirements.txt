@@ -1,0 +1,9 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+huggingface-hub==0.30.2
+zstandard==0.23.0
+pyarrow==19.0.1
+pyyaml==6.0.2
+pydantic==2.11.3
+pytest==8.3.5
+httpx==0.28.1

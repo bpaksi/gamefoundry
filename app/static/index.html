@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gamefoundry — OpenGameArt Explorer &amp; Prompt Workbench</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>gamefoundry</h1>
+      <span id="catalog-badge" class="badge">0 assets</span>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="project-control">
+        <label for="project-select">Project</label>
+        <select id="project-select">
+          <option value="">No project selected</option>
+        </select>
+        <button id="btn-style-bible" class="btn secondary" disabled>Style Bible</button>
+      </div>
+      <button id="btn-sync" class="btn primary">Sync OGA Index</button>
+    </div>
+  </header>
+
+  <div id="sync-banner" class="banner hidden">
+    <span id="sync-message">Indexing...</span>
+  </div>
+
+  <main class="layout">
+    <section class="catalog-pane">
+      <div class="search-bar">
+        <input id="search-input" type="search" placeholder="Search OpenGameArt (e.g., door creak, dungeon tileset, footsteps, laser)..." />
+        <select id="filter-art-type">
+          <option value="">All Art Types</option>
+        </select>
+        <select id="filter-license">
+          <option value="">All Licenses</option>
+        </select>
+        <select id="filter-repo">
+          <option value="">All Repos</option>
+        </select>
+      </div>
+
+      <div id="stats-strip" class="stats-strip"></div>
+
+      <div id="empty-state" class="empty-state hidden">
+        <h2>No OpenGameArt metadata indexed yet</h2>
+        <p>Click <strong>Sync OGA Index</strong> above (or run <code>docker compose exec gamefoundry python -m app.indexer</code>) to download Hugging Face metadata into SQLite.</p>
+      </div>
+
+      <div id="results-meta" class="results-meta"></div>
+      <div id="results-grid" class="results-grid"></div>
+
+      <div id="pagination" class="pagination hidden">
+        <button id="btn-prev" class="btn secondary">Previous</button>
+        <span id="page-info">Page 1</span>
+        <button id="btn-next" class="btn secondary">Next</button>
+      </div>
+    </section>
+
+    <aside class="workbench-pane">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Prompt + Reference Pack</h2>
+          <span class="hint">Zero-cost Gemini Pro / Nano Banana mode</span>
+        </div>
+
+        <div class="field">
+          <label>Asset Kind</label>
+          <div class="segmented" id="kind-group">
+            <button data-kind="image" class="seg active">Image</button>
+            <button data-kind="sfx" class="seg">SFX</button>
+            <button data-kind="voice" class="seg">Voice</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="idea-input">Asset Idea</label>
+          <textarea id="idea-input" rows="3" placeholder="e.g., Heavy iron dungeon door creaking open, or candlelit alchemist workbench..."></textarea>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label>Pinned OGA References (<span id="pin-count">0</span>)</label>
+            <button id="btn-clear-pins" class="link-btn">Clear</button>
+          </div>
+          <ul id="pinned-list" class="pinned-list">
+            <li class="muted">Click "+ Pin" on any OGA asset to attach it as a reference.</li>
+          </ul>
+        </div>
+
+        <button id="btn-build-pack" class="btn primary full">Build Prompt Pack</button>
+
+        <div id="pack-output" class="pack-output hidden">
+          <p id="pack-instructions" class="pack-instructions"></p>
+          <div class="pack-actions">
+            <button id="btn-copy-prompt" class="btn secondary small">Copy Prompt</button>
+            <button id="btn-copy-md" class="btn secondary small">Copy Full Markdown</button>
+            <button id="btn-copy-job" class="btn secondary small">Copy asset-job.json</button>
+          </div>
+          <pre id="pack-markdown"></pre>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="style-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Project Style Bible (<span id="modal-project-name"></span>)</h2>
+        <button id="btn-close-modal" class="link-btn">Close</button>
+      </div>
+      <p class="muted small">Saved to <code>.gamefoundry/project.yaml</code> inside your game repository.</p>
+      <div class="modal-grid">
+        <div class="field">
+          <label for="ctx-genre">Genre / World</label>
+          <input id="ctx-genre" type="text" placeholder="e.g., Dark fantasy gothic RPG" />
+        </div>
+        <div class="field">
+          <label for="ctx-art-style">Art Style</label>
+          <input id="ctx-art-style" type="text" placeholder="e.g., oil painting, candlelit, muted palette" />
+        </div>
+        <div class="field">
+          <label for="ctx-palette">Color Palette</label>
+          <input id="ctx-palette" type="text" placeholder="e.g., charcoal, warm amber, oxidized bronze" />
+        </div>
+        <div class="field">
+          <label for="ctx-audio">Audio / SFX Vibe</label>
+          <input id="ctx-audio" type="text" placeholder="e.g., gritty realistic Foley, damp stone reverb" />
+        </div>
+        <div class="field">
+          <label for="ctx-voice">Voice Direction</label>
+          <input id="ctx-voice" type="text" placeholder="e.g., grounded, weathered, theatrical" />
+        </div>
+        <div class="field">
+          <label for="ctx-negative">Negative Constraints (Avoid)</label>
+          <input id="ctx-negative" type="text" placeholder="e.g., no neon, no cartoon outlines, no modern sci-fi" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span id="ctx-status" class="muted small"></span>
+        <button id="btn-save-ctx" class="btn primary">Save to Repo</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

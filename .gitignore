@@ -1,0 +1,14 @@
+# Local data & caches
+data/
+projects/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+*.swp
