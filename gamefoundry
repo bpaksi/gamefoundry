@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="$SCRIPT_DIR/.env"
+ENV_EXAMPLE="$SCRIPT_DIR/.env.example"
+COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
+
+ensure_env() {
+  if [[ ! -f "$ENV_FILE" ]]; then
+    if [[ -f "$ENV_EXAMPLE" ]]; then
+      cp "$ENV_EXAMPLE" "$ENV_FILE"
+    else
+      cat > "$ENV_FILE" <<'EOF'
+PROJECTS_DIR=./projects
+PORT=8000
+EOF
+    fi
+  fi
+}
+
+get_env() {
+  local key="$1"
+  local default_val="${2:-}"
+  ensure_env
+  local val
+  val="$(awk -F= -v k="$key" '$1 == k { sub(/^[^=]*=/, ""); print; found=1 } END { if (!found) exit 1 }' "$ENV_FILE" 2>/dev/null || true)"
+  if [[ -n "$val" ]]; then
+    printf '%s' "$val"
+  else
+    printf '%s' "$default_val"
+  fi
+}
+
+set_env() {
+  local key="$1"
+  local val="$2"
+  ensure_env
+  local tmp_file
+  tmp_file="$(mktemp)"
+  awk -F= -v k="$key" -v v="$val" '
+    BEGIN { updated = 0 }
+    $1 == k || $1 == ("# " k) {
+      if (!updated) {
+        print k "=" v
+        updated = 1
+      }
+      next
+    }
+    { print }
+    END {
+      if (!updated) print k "=" v
+    }
+  ' "$ENV_FILE" > "$tmp_file"
+  mv "$tmp_file" "$ENV_FILE"
+}
+
+unset_env() {
+  local key="$1"
+  ensure_env
+  local tmp_file
+  tmp_file="$(mktemp)"
+  awk -F= -v k="$key" '$1 != k { print }' "$ENV_FILE" > "$tmp_file"
+  mv "$tmp_file" "$ENV_FILE"
+}
+
+dc() {
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
+
+print_help() {
+  cat <<'EOF'
+gamefoundry — local Dockerized game asset workbench
+
+Usage: ./gamefoundry <command> [args]
+
+Lifecycle:
+  start                    Start the container and print the Web UI URL
+  stop                     Stop the container
+  restart                  Restart the container (applies .env changes)
+  rebuild                  Rebuild the Docker image and restart
+  status                   Show container status and active configuration
+  logs                     Follow container logs (Ctrl+C to exit)
+  open                     Open the Web UI in your default browser
+
+Configuration (.env):
+  setup                    Interactive setup for PROJECTS_DIR, PORT, and HF_TOKEN
+  config show              Show current .env configuration
+  config projects <dir>    Set PROJECTS_DIR (parent folder of your game repos)
+  config port <port>       Set local Web UI port (default: 8000)
+  config hf-token <val>    Set HF_TOKEN (pass "clear" to remove)
+
+Catalog & Dev:
+  index [args...]          Run the OpenGameArt metadata indexer inside Docker
+  test                     Run pytest inside the Docker image
+  help                     Show this help message
+EOF
+}
+
+cmd_config_show() {
+  ensure_env
+  local proj port token token_display
+  proj="$(get_env PROJECTS_DIR ./projects)"
+  port="$(get_env PORT 8000)"
+  token="$(get_env HF_TOKEN "")"
+  if [[ -n "$token" ]]; then
+    token_display="(set, ${#token} chars)"
+  else
+    token_display="(not set)"
+  fi
+  echo "Configuration ($ENV_FILE):"
+  echo "  PROJECTS_DIR = $proj"
+  echo "  PORT         = $port"
+  echo "  HF_TOKEN     = $token_display"
+}
+
+cmd_config() {
+  local sub="${1:-show}"
+  shift || true
+  case "$sub" in
+    show)
+      cmd_config_show
+      ;;
+    projects)
+      local dir="${1:-}"
+      if [[ -z "$dir" ]]; then
+        echo "Usage: ./gamefoundry config projects <directory>" >&2
+        exit 1
+      fi
+      # Expand leading ~
+      dir="${dir/#\~/$HOME}"
+      if [[ ! -d "$dir" ]]; then
+        echo "Error: directory does not exist: $dir" >&2
+        exit 1
+      fi
+      local abs_dir
+      abs_dir="$(cd "$dir" && pwd)"
+      set_env "PROJECTS_DIR" "$abs_dir"
+      echo "Set PROJECTS_DIR=$abs_dir"
+      echo "Run './gamefoundry restart' to mount it in the running container."
+      ;;
+    port)
+      local port="${1:-}"
+      if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+        echo "Error: port must be a number between 1 and 65535" >&2
+        exit 1
+      fi
+      set_env "PORT" "$port"
+      echo "Set PORT=$port"
+      echo "Run './gamefoundry restart' to apply the new port."
+      ;;
+    hf-token)
+      local tok="${1:-}"
+      if [[ -z "$tok" ]]; then
+        echo "Usage: ./gamefoundry config hf-token <token|clear>" >&2
+        exit 1
+      fi
+      if [[ "$tok" == "clear" ]]; then
+        unset_env "HF_TOKEN"
+        echo "Cleared HF_TOKEN"
+      else
+        set_env "HF_TOKEN" "$tok"
+        echo "Updated HF_TOKEN"
+      fi
+      ;;
+    *)
+      echo "Unknown config subcommand: $sub" >&2
+      print_help >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_setup() {
+  ensure_env
+  local cur_proj cur_port cur_tok
+  cur_proj="$(get_env PROJECTS_DIR ./projects)"
+  cur_port="$(get_env PORT 8000)"
+  cur_tok="$(get_env HF_TOKEN "")"
+
+  echo "Interactive gamefoundry setup (press Enter to keep current value)"
+  read -r -p "PROJECTS_DIR [$cur_proj]: " in_proj
+  if [[ -n "$in_proj" ]]; then
+    cmd_config projects "$in_proj"
+  fi
+
+  read -r -p "PORT [$cur_port]: " in_port
+  if [[ -n "$in_port" ]]; then
+    cmd_config port "$in_port"
+  fi
+
+  local tok_hint="not set"
+  [[ -n "$cur_tok" ]] && tok_hint="set"
+  read -r -p "HF_TOKEN (optional, currently $tok_hint; type 'clear' to remove): " in_tok
+  if [[ -n "$in_tok" ]]; then
+    cmd_config hf-token "$in_tok"
+  fi
+
+  echo ""
+  cmd_config_show
+}
+
+cmd_start() {
+  ensure_env
+  local port
+  port="$(get_env PORT 8000)"
+  dc up -d
+  echo ""
+  echo "gamefoundry is running at http://localhost:$port"
+  echo "API docs:                 http://localhost:$port/docs"
+}
+
+cmd_stop() {
+  ensure_env
+  dc down
+}
+
+cmd_restart() {
+  ensure_env
+  local port
+  port="$(get_env PORT 8000)"
+  dc up -d --force-recreate
+  echo ""
+  echo "gamefoundry restarted at http://localhost:$port"
+}
+
+cmd_rebuild() {
+  ensure_env
+  local port
+  port="$(get_env PORT 8000)"
+  dc up --build -d
+  echo ""
+  echo "gamefoundry rebuilt and running at http://localhost:$port"
+}
+
+cmd_status() {
+  ensure_env
+  cmd_config_show
+  echo ""
+  dc ps
+}
+
+cmd_logs() {
+  ensure_env
+  dc logs -f
+}
+
+cmd_index() {
+  ensure_env
+  dc run --rm gamefoundry python -m app.indexer "$@"
+}
+
+cmd_test() {
+  ensure_env
+  dc run --rm -v "$SCRIPT_DIR/tests:/app/tests:ro" gamefoundry python -m pytest -v
+}
+
+cmd_open() {
+  ensure_env
+  local port url
+  port="$(get_env PORT 8000)"
+  url="http://localhost:$port"
+  if command -v open >/dev/null 2>&1; then
+    open "$url"
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$url"
+  else
+    echo "Open in browser: $url"
+  fi
+}
+
+main() {
+  local cmd="${1:-help}"
+  shift || true
+  case "$cmd" in
+    start) cmd_start ;;
+    stop) cmd_stop ;;
+    restart) cmd_restart ;;
+    rebuild) cmd_rebuild ;;
+    status) cmd_status ;;
+    logs) cmd_logs ;;
+    open) cmd_open ;;
+    setup) cmd_setup ;;
+    config) cmd_config "$@" ;;
+    index) cmd_index "$@" ;;
+    test) cmd_test ;;
+    help|-h|--help) print_help ;;
+    *)
+      echo "Unknown command: $cmd" >&2
+      print_help >&2
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"
