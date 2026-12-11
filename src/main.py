@@ -10,6 +10,7 @@ from src.api.v1 import router as v1_router
 from src.concept import ConceptStore
 from src.config import Settings, load_settings
 from src.gameart import check_gameart_health
+from src.mcp import mcp_router
 from src.model.client import ModelHostClient
 
 
@@ -35,6 +36,7 @@ def create_app(
     app.include_router(art_router)
     app.include_router(concepts_router)
     app.include_router(v1_router)
+    app.include_router(mcp_router)
 
     @app.get("/health")
     async def health() -> dict[str, Any]:
