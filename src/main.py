@@ -1,42 +1,16 @@
 from __future__ import annotations
 
-import logging
-import sqlite3
 from typing import Any
 
 from fastapi import FastAPI
 
+from src.api.art import router as art_router
 from src.config import Settings, load_settings
-
-logger = logging.getLogger(__name__)
+from src.gameart import check_gameart_health
 
 
 def _check_gameart(settings: Settings) -> dict[str, Any]:
-    if not settings.db_path.is_file():
-        return {
-            "ready": False,
-            "dbPath": str(settings.db_path),
-            "reason": "oga.db not found",
-        }
-    try:
-        conn = sqlite3.connect(f"file:{settings.db_path}?mode=ro", uri=True)
-        try:
-            row = conn.execute("SELECT COUNT(*) FROM assets").fetchone()
-            count = int(row[0]) if row else 0
-            return {
-                "ready": True,
-                "dbPath": str(settings.db_path),
-                "assetsCount": count,
-            }
-        finally:
-            conn.close()
-    except sqlite3.Error as exc:
-        logger.error("Failed reading %s: %s", settings.db_path, exc)
-        return {
-            "ready": False,
-            "dbPath": str(settings.db_path),
-            "reason": str(exc),
-        }
+    return check_gameart_health(settings)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -46,6 +20,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Game-agnostic concept research, GameArt search, and local model-host API/MCP.",
     )
     app.state.settings = settings or load_settings()
+    app.include_router(art_router)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
