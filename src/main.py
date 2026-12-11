@@ -5,7 +5,9 @@ from typing import Any
 from fastapi import FastAPI
 
 from src.api.art import router as art_router
+from src.api.concepts import router as concepts_router
 from src.api.v1 import router as v1_router
+from src.concept import ConceptStore
 from src.config import Settings, load_settings
 from src.gameart import check_gameart_health
 from src.model.client import ModelHostClient
@@ -19,6 +21,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     model_client: ModelHostClient | None = None,
+    concept_store: ConceptStore | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Gamefoundry",
@@ -28,7 +31,9 @@ def create_app(
     cfg = settings or load_settings()
     app.state.settings = cfg
     app.state.model_client = model_client or ModelHostClient.from_settings(cfg)
+    app.state.concept_store = concept_store or ConceptStore(cfg.data_dir / "concepts")
     app.include_router(art_router)
+    app.include_router(concepts_router)
     app.include_router(v1_router)
 
     @app.get("/health")
