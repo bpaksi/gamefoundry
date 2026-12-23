@@ -62,6 +62,8 @@ GAMEART_CRITIQUE_MODEL=llama3.2
 # GAMEFOUNDRY_MODEL_ALIASES={"gameart-prompt":{"upstream_model":"qwen2.5:14b"}}
 ```
 
+`MODEL_HOST_TIMEOUT` is how many seconds GameFoundry waits for a model-host chat completion. Compose passes it through from `.env` and defaults to `150` so CPU-bound Docker Ollama can finish. Keep it below the client's wait; ArtDesign gives up after 180 seconds. A timeout still returns the heuristic fallback with `fallbackReason` of `Timed out waiting for model host at <url>`.
+
 If Ollama/MLX is stopped, Gamefoundry stays online: `/health` reports `modelHost.available: false` and Concept Session refinement automatically falls back to deterministic keyword search and prompt synthesis.
 
 ## REST API endpoints

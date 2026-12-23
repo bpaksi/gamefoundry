@@ -25,6 +25,7 @@ services:
       - DATA_DIR=/data
       - HF_HOME=/data/hf_cache
       - MODEL_HOST_URL=${MODEL_HOST_URL:-http://ollama:11434/v1}
+      - MODEL_HOST_TIMEOUT=${MODEL_HOST_TIMEOUT:-150}
       - GAMEFOUNDRY_ONDEMAND_CACHE=${GAMEFOUNDRY_ONDEMAND_CACHE:-true}
     extra_hosts:
       - "host.docker.internal:host-gateway"
