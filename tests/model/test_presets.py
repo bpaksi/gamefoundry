@@ -11,9 +11,11 @@ def test_default_presets_present() -> None:
     assert "gameart-prompt" in presets
     assert "gameart-vision" in presets
     assert "gameart-critique" in presets
+    assert "gameart-research" in presets
     default_prompt = DEFAULT_PRESETS["gameart-prompt"]
     assert presets["gameart-prompt"].upstream_model == default_prompt.upstream_model
     assert presets["gameart-vision"].system_prompt
+    assert presets["gameart-research"].system_prompt
 
 
 def test_env_overrides_individual_and_json() -> None:

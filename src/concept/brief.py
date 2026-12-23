@@ -373,6 +373,7 @@ async def plan_concept_turn(
     *,
     current_brief: dict[str, Any] | None,
     user_text: str,
+    reference_context: str = "",
 ) -> tuple[dict[str, Any], list[str], bool, str | None]:
     """Build or refine a structured concept brief and search queries.
 
@@ -398,11 +399,13 @@ async def plan_concept_turn(
         "searchQueries (string[], 2 to 4 concise multi-modal search queries covering "
         "visual art and sound/SFX references)."
     )
-    user_payload = {
+    user_payload: dict[str, Any] = {
         "mode": mode,
         "currentBrief": current_brief or empty_brief(),
         "input": user_text,
     }
+    if reference_context.strip():
+        user_payload["localReferenceContext"] = reference_context.strip()
 
     try:
         response = await model_client.chat_completions(
@@ -492,6 +495,7 @@ async def generate_sample_prompts(
     *,
     brief: dict[str, Any],
     pinned_assets: list[dict[str, Any]],
+    reference_matches: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], bool, str | None]:
     fallback = synthesize_fallback_prompts(brief, pinned_assets)
     if model_client is None:
@@ -513,10 +517,21 @@ async def generate_sample_prompts(
         }
         for a in pinned_assets
     ]
-    user_payload = {
+    user_payload: dict[str, Any] = {
         "brief": brief,
         "pinnedReferences": ref_summary,
     }
+    if reference_matches:
+        user_payload["localReferences"] = [
+            {
+                "collection": r.get("collection"),
+                "path": r.get("path"),
+                "title": r.get("title"),
+                "modality": r.get("modality"),
+                "snippet": str(r.get("snippet") or r.get("summary") or "")[:300],
+            }
+            for r in reference_matches[:5]
+        ]
 
     try:
         response = await model_client.chat_completions(

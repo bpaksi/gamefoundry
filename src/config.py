@@ -34,12 +34,22 @@ class Settings:
     db_path: Path
     hf_cache_dir: Path
     model_host_url: str
+    references_dir: Path | None = None
+    references_db_path: Path | None = None
     model_host_timeout: float = DEFAULT_MODEL_HOST_TIMEOUT
     model_host_health_timeout: float = DEFAULT_MODEL_HOST_HEALTH_TIMEOUT
     gameart_prompt_model: str | None = None
     gameart_vision_model: str | None = None
     gameart_critique_model: str | None = None
+    gameart_research_model: str | None = None
     model_presets_json: str | None = None
+    ondemand_cache: bool = False
+
+    def __post_init__(self) -> None:
+        if self.references_dir is None:
+            object.__setattr__(self, "references_dir", self.data_dir / "references")
+        if self.references_db_path is None:
+            object.__setattr__(self, "references_db_path", self.data_dir / "references.db")
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -63,11 +73,25 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         source.get("MODEL_HOST_HEALTH_TIMEOUT"),
         DEFAULT_MODEL_HOST_HEALTH_TIMEOUT,
     )
+    references_dir_raw = source.get("REFERENCES_DIR")
+    references_dir = (
+        Path(references_dir_raw).expanduser().resolve()
+        if references_dir_raw and references_dir_raw.strip()
+        else (data_dir / "references")
+    )
+    references_db_raw = source.get("REFERENCES_DB_PATH")
+    references_db_path = (
+        Path(references_db_raw).expanduser().resolve()
+        if references_db_raw and references_db_raw.strip()
+        else (data_dir / "references.db")
+    )
     return Settings(
         data_dir=data_dir,
         db_path=data_dir / "oga.db",
         hf_cache_dir=hf_cache_dir,
         model_host_url=model_host_url,
+        references_dir=references_dir,
+        references_db_path=references_db_path,
         model_host_timeout=model_host_timeout,
         model_host_health_timeout=model_host_health_timeout,
         gameart_prompt_model=_first_non_empty(
@@ -79,7 +103,12 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         gameart_critique_model=_first_non_empty(
             source, "GAMEART_CRITIQUE_MODEL", "MODEL_ALIAS_GAMEART_CRITIQUE"
         ),
+        gameart_research_model=_first_non_empty(
+            source, "GAMEART_RESEARCH_MODEL", "MODEL_ALIAS_GAMEART_RESEARCH"
+        ),
         model_presets_json=_first_non_empty(
             source, "GAMEFOUNDRY_MODEL_ALIASES", "MODEL_PRESETS_JSON"
         ),
+        ondemand_cache=(source.get("GAMEFOUNDRY_ONDEMAND_CACHE") or "").strip().lower()
+        in {"1", "true", "yes", "on"},
     )
