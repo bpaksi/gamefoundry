@@ -9,6 +9,7 @@ from src.concept.store import ConceptStore, ConceptValidationError
 from src.config import Settings
 from src.gameart.cache import resolve_cached_file
 from src.gameart.db import AssetNotFoundError
+from src.gameart.ondemand import cache_assets
 from src.gameart.service import get_asset, search_assets
 from src.model.client import ModelHostClient
 from src.references import ReferencesUnavailableError, build_reference_context, search_references
@@ -350,6 +351,8 @@ def update_references(
     session["updatedAt"] = _utc_now()
     session["pinnedIds"] = pinned_ids
     session["rejectedIds"] = rejected_ids
+    if settings.ondemand_cache and pin_list:
+        session["cacheReports"] = cache_assets(settings, pin_list)
     session["pinnedAssets"] = _hydrate_pinned_assets(settings, pinned_ids)
     session["candidates"] = filtered_candidates
     session["candidatesByModality"] = by_modality
@@ -366,6 +369,7 @@ async def export_sample(
     session = store.load(session_id)
     brief = session.get("brief") or {}
     pinned_ids = [int(i) for i in (session.get("pinnedIds") or [])]
+    cache_reports = cache_assets(settings, pinned_ids) if settings.ondemand_cache else []
     pinned_assets = _hydrate_pinned_assets(settings, pinned_ids)
     reference_matches = list(session.get("referenceMatches") or [])
 
@@ -467,6 +471,7 @@ async def export_sample(
         "references": references,
         "referencesByModality": references_by_modality,
         "localReferences": reference_matches,
+        "cacheReports": cache_reports,
         "attributions": attributions,
         "creditsText": "\n".join(required_credits) if required_credits else "",
         "allCreditsText": "\n".join(all_credits) if all_credits else "",

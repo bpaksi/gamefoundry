@@ -19,6 +19,11 @@ IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
         "endpoint": "GET /api/art/assets/{id}/files/{name}",
         "status": "implemented",
     },
+    {
+        "id": "catalog-media-fill",
+        "endpoint": "POST /api/art/assets/{id}/cache",
+        "status": "implemented",
+    },
     {"id": "gameart-facets", "endpoint": "GET /api/art/facets", "status": "implemented"},
     {"id": "references", "endpoint": "/api/references/*", "status": "implemented"},
     {"id": "concepts", "endpoint": "/api/concepts/*", "status": "implemented"},
@@ -32,12 +37,6 @@ IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
 )
 
 PROPOSED_CAPABILITIES: tuple[dict[str, str], ...] = (
-    {
-        "id": "catalog-media-fill",
-        "endpoint": "POST /api/art/cache",
-        "status": "proposed",
-        "notes": "On-demand media download is gated on owner approval.",
-    },
     {
         "id": "paid-generation",
         "endpoint": "POST /api/providers/{id}/generate",

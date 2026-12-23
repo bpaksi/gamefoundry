@@ -43,6 +43,7 @@ class Settings:
     gameart_critique_model: str | None = None
     gameart_research_model: str | None = None
     model_presets_json: str | None = None
+    ondemand_cache: bool = False
 
     def __post_init__(self) -> None:
         if self.references_dir is None:
@@ -108,4 +109,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         model_presets_json=_first_non_empty(
             source, "GAMEFOUNDRY_MODEL_ALIASES", "MODEL_PRESETS_JSON"
         ),
+        ondemand_cache=(source.get("GAMEFOUNDRY_ONDEMAND_CACHE") or "").strip().lower()
+        in {"1", "true", "yes", "on"},
     )

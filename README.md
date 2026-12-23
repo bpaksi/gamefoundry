@@ -17,8 +17,11 @@ Gamefoundry is a standalone, game-agnostic concept research, local GameArt searc
 ```sh
 cp .env.example .env
 docker compose up -d --build
+docker compose exec ollama ollama pull llama3.2
 curl http://127.0.0.1:8000/health
 ```
+
+Ollama runs in Docker by default, so the Mac does not need a native Ollama or MLX install. The model weights stay in the `ollama_models` Docker volume. Docker Desktop on Mac runs that container on CPU, which is slower than native Metal inference.
 
 `GET /health` reports both `gameart` (`ready`, `dbPath`, `assetsCount`) and `modelHost` (`available`, `url`, `models`). Stop the container when you are done designing:
 
@@ -36,9 +39,9 @@ docker compose down
 - `./data/references.db` — SQLite + FTS5 index built from `./data/references/` (auto-built on first query or via `POST /api/references/reindex` / `python -m src.references`)
 - `./data/concepts` — persisted Concept Session JSON files (created automatically)
 
-## Native Ollama / MLX setup on macOS
+## Optional native Ollama / MLX setup on macOS
 
-Run your local model host natively on macOS so it uses Apple Silicon GPU acceleration, and point the container at it via `MODEL_HOST_URL` in `.env`:
+The default Compose stack already runs Ollama in Docker. If you later want Apple Silicon GPU acceleration, run a native model host and override `MODEL_HOST_URL` in `.env`:
 
 - **Ollama** (default port `11434`):
   ```dotenv
@@ -72,6 +75,7 @@ If Ollama/MLX is stopped, Gamefoundry stays online: `/health` reports `modelHost
 | `GET /api/art/search?q=&type=&license=&tags=&limit=&offset=` | Multi-modal search returning mixed images, SFX, and audio with `byModality` counts |
 | `GET /api/art/assets/{id}` | Full asset metadata, file list, cache status, and formatted attribution credit |
 | `GET /api/art/assets/{id}/files/{name}` | Stream a cached image/audio file from `hf_cache` (path-traversal protected) |
+| `POST /api/art/assets/{id}/cache` | On-demand cache of one catalog asset's listed files |
 | `GET /api/art/facets` | Available asset types, licenses, and top tags with counts |
 | `GET /api/references/collections` | List indexed local reference collections with file and modality counts |
 | `GET /api/references/search?q=&collection=&modality=&limit=&offset=` | FTS5 search over local reference docs, CSVs, PDFs, images, and audio with snippets |

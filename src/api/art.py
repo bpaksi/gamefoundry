@@ -16,6 +16,7 @@ from src.gameart import (
     get_facets,
     search_assets,
 )
+from src.gameart.ondemand import cache_asset_files
 
 router = APIRouter(prefix="/api/art", tags=["gameart"])
 
@@ -63,6 +64,22 @@ def art_facets(
 def art_asset_detail(request: Request, asset_id: int) -> dict[str, Any]:
     try:
         return get_asset(_settings(request), asset_id)
+    except DatabaseUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AssetNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/assets/{asset_id}/cache")
+def art_asset_cache(request: Request, asset_id: int) -> dict[str, Any]:
+    settings = _settings(request)
+    if not settings.ondemand_cache:
+        raise HTTPException(
+            status_code=503,
+            detail="On-demand catalog cache is disabled",
+        )
+    try:
+        return cache_asset_files(settings, asset_id)
     except DatabaseUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AssetNotFoundError as exc:

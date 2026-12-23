@@ -72,6 +72,7 @@ Example `GET /health` (degraded, live 2026-12-23):
 | `GET` | `/api/art/search?q=&type=&license=&tags=&limit=&offset=` | Mixed modalities, attribution, `previewUrls`, `cacheStatus`. |
 | `GET` | `/api/art/assets/{id}` | Full metadata and credit line. |
 | `GET` | `/api/art/assets/{id}/files/{name}` | Streams a **locally cached** file. Uncached files return **404**. |
+| `POST` | `/api/art/assets/{id}/cache` | On-demand download of that asset's catalog files only. Also runs when pinning or exporting. |
 | `GET` | `/api/art/facets` | Types, licenses, top tags. |
 
 Uncached file error:
@@ -80,7 +81,7 @@ Uncached file error:
 {"detail": "File '10_basic_message_boxes_by_CharlesGabriel.png' for asset 1 is not cached locally"}
 ```
 
-Consumers should render `previewUrls` when `cacheStatus.cachedFilesCount` is 0. Filling the media cache is tracked in [#18](https://github.com/bpaksi/gamefoundry/issues/18) and requires owner approval before any large download.
+Consumers should render `previewUrls` when `cacheStatus.cachedFilesCount` is 0. GameFoundry does **not** download the full corpus. It caches files only for pinned, exported, or explicitly requested assets ([#18](https://github.com/bpaksi/gamefoundry/issues/18)).
 
 ### References (`/api/references/*`) — implemented
 
@@ -172,9 +173,8 @@ Registration:
 
 These are listed so ArtDesign does not depend on them yet:
 
-- `POST /api/art/cache` on-demand catalog media fill ([#18](https://github.com/bpaksi/gamefoundry/issues/18))
 - `POST /api/providers/{id}/generate` paid image/voice/sfx/music generation ([#16](https://github.com/bpaksi/gamefoundry/issues/16))
-- Live local model inference until Ollama/MLX is running on the host
+- Native Mac Ollama/MLX remains optional; default local inference is the Compose `ollama` service ([#20](https://github.com/bpaksi/gamefoundry/issues/20))
 
 ## Version compatibility
 
