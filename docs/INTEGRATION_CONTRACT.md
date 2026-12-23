@@ -106,6 +106,8 @@ Consumers should render `previewUrls` when `cacheStatus.cachedFilesCount` is 0. 
 
 When the model host is offline, `modelUsed` is `false` and `fallbackReason` explains the heuristic brief.
 
+GameFoundry waits `MODEL_HOST_TIMEOUT` seconds for each model-host chat completion. The Compose default is `150`. If the process starts without that variable, the in-process default is `30`. A timeout still returns HTTP 200 with `modelUsed: false` and `fallbackReason` of `Timed out waiting for model host at <url>`. Clients should wait longer than this limit so GameFoundry's fallback answer can arrive; ArtDesign waits 180 seconds, so keep `MODEL_HOST_TIMEOUT` below 180.
+
 ### Model host (`/v1/*`) — implemented, compatible
 
 | Method | Path | Notes |
@@ -134,7 +136,7 @@ Offline error:
 | `PUT` | `/api/projects/{id}/art-direction` | Persistent palette, style, character/environment consistency. |
 | `POST` | `/api/projects/{id}/collections` | Named reference/asset collections. |
 | `POST` | `/api/projects/{id}/moodboards` | Mood boards of reference or GameArt ids. |
-| `POST` | `/api/projects/{id}/critique` | Cited critique; heuristic fallback if model host is offline. |
+| `POST` | `/api/projects/{id}/critique` | Cited critique; heuristic fallback if the model host is offline or times out. |
 | `POST` | `/api/research` | Cited search across references and GameArt. |
 
 ### MCP (`/mcp`) — implemented, compatible
@@ -166,6 +168,8 @@ Registration:
 | Missing asset/session/project/reference | 404 | `{"detail": ...}` |
 | Catalog or references unavailable | 503 | `{"detail": ...}` |
 | Model host offline on `/v1/*` | 503 | OpenAI `error` object |
+| Model host timeout on `/v1/*` | 503 | OpenAI `error` with `code: "model_host_timeout"` and message `Timed out waiting for model host at <url>` |
+| Model host timeout on concept or critique | 200 | `modelUsed: false`, `fallbackReason: "Timed out waiting for model host at <url>"` |
 | Uncached catalog file | 404 | `{"detail": "... not cached locally"}` |
 | MCP tool/domain error | 200 JSON-RPC | `result.isError: true` |
 

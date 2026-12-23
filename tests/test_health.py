@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from src.config import load_settings
+from src.config import DEFAULT_MODEL_HOST_TIMEOUT, load_settings
 from src.main import create_app
 
 
@@ -29,6 +29,14 @@ def _seed_oga_db(db_path: Path, count: int = 2) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def test_load_settings_reads_model_host_timeout(tmp_path: Path) -> None:
+    defaulted = load_settings({"DATA_DIR": str(tmp_path)})
+    assert defaulted.model_host_timeout == DEFAULT_MODEL_HOST_TIMEOUT
+
+    overridden = load_settings({"DATA_DIR": str(tmp_path), "MODEL_HOST_TIMEOUT": "150"})
+    assert overridden.model_host_timeout == 150.0
 
 
 def test_health_reports_missing_db(tmp_path: Path) -> None:
