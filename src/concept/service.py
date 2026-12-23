@@ -11,6 +11,7 @@ from src.gameart.cache import resolve_cached_file
 from src.gameart.db import AssetNotFoundError
 from src.gameart.service import get_asset, search_assets
 from src.model.client import ModelHostClient
+from src.references import ReferencesUnavailableError, build_reference_context, search_references
 
 
 def _utc_now() -> str:
@@ -97,6 +98,33 @@ def _hydrate_pinned_assets(settings: Settings, pinned_ids: list[int]) -> list[di
     return hydrated
 
 
+def _search_local_references(
+    settings: Settings,
+    *,
+    queries: list[str],
+    limit: int = 6,
+) -> list[dict[str, Any]]:
+    """Search local reference collections across queries, failing softly if unindexed."""
+    seen_ids: set[int] = set()
+    matches: list[dict[str, Any]] = []
+    for query in queries:
+        if not query.strip():
+            continue
+        try:
+            result = search_references(settings, q=query, limit=limit, offset=0)
+        except ReferencesUnavailableError:
+            return []
+        for item in result.get("items") or []:
+            item_id = int(item["id"])
+            if item_id in seen_ids:
+                continue
+            seen_ids.add(item_id)
+            matches.append(item)
+            if len(matches) >= limit:
+                return matches
+    return matches
+
+
 async def start_concept(
     settings: Settings,
     store: ConceptStore,
@@ -112,10 +140,17 @@ async def start_concept(
     if not cleaned_prompt:
         raise ConceptValidationError("Concept prompt must not be empty")
 
+    ref_context, _ = build_reference_context(
+        settings,
+        cleaned_prompt,
+        max_results=4,
+        max_chars=2500,
+    )
     brief, search_queries, model_used, fallback_reason = await plan_concept_turn(
         model_client,
         current_brief=None,
         user_text=cleaned_prompt,
+        reference_context=ref_context,
     )
     candidates, by_modality = _search_multimodal_candidates(
         settings,
@@ -124,6 +159,11 @@ async def start_concept(
         exclude_ids=set(),
         license_filter=license_filter,
         art_type=art_type,
+    )
+    reference_matches = _search_local_references(
+        settings,
+        queries=[cleaned_prompt, *search_queries],
+        limit=6,
     )
 
     now = _utc_now()
@@ -151,6 +191,7 @@ async def start_concept(
         "pinnedAssets": [],
         "candidates": candidates,
         "candidatesByModality": by_modality,
+        "referenceMatches": reference_matches,
         "modelUsed": model_used,
         "fallbackReason": fallback_reason,
     }
@@ -184,10 +225,19 @@ async def refine_concept(
         raise ConceptValidationError("Refinement feedback must not be empty")
 
     session = store.load(session_id)
+    current_subject = str((session.get("brief") or {}).get("subject") or "").strip()
+    ref_query = f"{current_subject} {cleaned_feedback}".strip()
+    ref_context, _ = build_reference_context(
+        settings,
+        ref_query,
+        max_results=4,
+        max_chars=2500,
+    )
     brief, search_queries, model_used, fallback_reason = await plan_concept_turn(
         model_client,
         current_brief=session.get("brief") or {},
         user_text=cleaned_feedback,
+        reference_context=ref_context,
     )
 
     pinned_ids = [int(i) for i in (session.get("pinnedIds") or [])]
@@ -200,6 +250,11 @@ async def refine_concept(
         exclude_ids=set(rejected_ids),
         license_filter=license_filter,
         art_type=art_type,
+    )
+    reference_matches = _search_local_references(
+        settings,
+        queries=[ref_query, *search_queries],
+        limit=6,
     )
 
     now = _utc_now()
@@ -225,6 +280,7 @@ async def refine_concept(
     session["pinnedAssets"] = _hydrate_pinned_assets(settings, pinned_ids)
     session["candidates"] = candidates
     session["candidatesByModality"] = by_modality
+    session["referenceMatches"] = reference_matches
     session["modelUsed"] = model_used
     session["fallbackReason"] = fallback_reason
     return store.save(session)
@@ -311,11 +367,13 @@ async def export_sample(
     brief = session.get("brief") or {}
     pinned_ids = [int(i) for i in (session.get("pinnedIds") or [])]
     pinned_assets = _hydrate_pinned_assets(settings, pinned_ids)
+    reference_matches = list(session.get("referenceMatches") or [])
 
     prompts, model_used, fallback_reason = await generate_sample_prompts(
         model_client,
         brief=brief,
         pinned_assets=pinned_assets,
+        reference_matches=reference_matches,
     )
 
     references: list[dict[str, Any]] = []
@@ -408,6 +466,7 @@ async def export_sample(
         "prompts": prompts,
         "references": references,
         "referencesByModality": references_by_modality,
+        "localReferences": reference_matches,
         "attributions": attributions,
         "creditsText": "\n".join(required_credits) if required_credits else "",
         "allCreditsText": "\n".join(all_credits) if all_credits else "",

@@ -13,7 +13,7 @@ MCP_PROTOCOL_VERSION = "2025-03-26"
 SUPPORTED_PROTOCOL_VERSIONS = frozenset({"2025-03-26", "2024-11-05"})
 SERVER_INFO = {
     "name": "gamefoundry",
-    "version": "0.1.0",
+    "version": "0.2.0",
 }
 
 router = APIRouter(tags=["mcp"])
@@ -136,6 +136,7 @@ async def _dispatch_message(
                 settings=request.app.state.settings,
                 store=request.app.state.concept_store,
                 model_client=getattr(request.app.state, "model_client", None),
+                project_store=getattr(request.app.state, "project_store", None),
             )
         except UnknownMCPToolError as exc:
             return _jsonrpc_error(req_id, -32602, str(exc)), None

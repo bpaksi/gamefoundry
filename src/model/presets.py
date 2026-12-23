@@ -61,6 +61,21 @@ DEFAULT_PRESETS: dict[str, ModelPreset] = {
             "feasibility, and recommend specific next-iteration refinements."
         ),
     ),
+    "gameart-research": ModelPreset(
+        alias="gameart-research",
+        upstream_model="llama3.2",
+        description=(
+            "Reference-grounded game research assistant over local Gamefoundry "
+            "reference collections."
+        ),
+        system_prompt=(
+            "You are a game-agnostic research and design assistant with access to Gamefoundry's "
+            "local reference library (documents, rulebooks, CSV tables, images, and audio). "
+            "Ground your answers in the provided local reference context or reference tool "
+            "results, cite exact collection paths and sections/pages when referencing facts or "
+            "assets, and clearly note when a detail is not present in the local references."
+        ),
+    ),
 }
 
 
@@ -155,6 +170,7 @@ def build_presets(
         _override_alias_model(presets, "gameart-prompt", settings.gameart_prompt_model)
         _override_alias_model(presets, "gameart-vision", settings.gameart_vision_model)
         _override_alias_model(presets, "gameart-critique", settings.gameart_critique_model)
+        _override_alias_model(presets, "gameart-research", settings.gameart_research_model)
 
     if env is not None:
         raw_json = env.get("GAMEFOUNDRY_MODEL_ALIASES") or env.get("MODEL_PRESETS_JSON")
@@ -173,6 +189,11 @@ def build_presets(
             presets,
             "gameart-critique",
             env.get("GAMEART_CRITIQUE_MODEL") or env.get("MODEL_ALIAS_GAMEART_CRITIQUE"),
+        )
+        _override_alias_model(
+            presets,
+            "gameart-research",
+            env.get("GAMEART_RESEARCH_MODEL") or env.get("MODEL_ALIAS_GAMEART_RESEARCH"),
         )
 
     return presets

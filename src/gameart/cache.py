@@ -1,10 +1,33 @@
 from __future__ import annotations
 
 import mimetypes
+import os
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 from src.gameart.db import InvalidFilePathError
+
+_CATALOG_MEDIA_SUFFIXES: frozenset[str] = frozenset(
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".bmp",
+        ".tga",
+        ".svg",
+        ".wav",
+        ".ogg",
+        ".oga",
+        ".mp3",
+        ".flac",
+        ".m4a",
+        ".aac",
+        ".opus",
+    }
+)
 
 MEDIA_TYPE_FALLBACKS: dict[str, str] = {
     ".ogg": "audio/ogg",
@@ -102,3 +125,40 @@ def resolve_cached_file(
             return found
 
     return None
+
+
+def check_media_cache(hf_cache_dir: Path) -> dict[str, Any]:
+    """Report local catalog media coverage without scanning every oga.db asset."""
+    cache_root = hf_cache_dir
+    cached_media = 0
+    cache_bytes = 0
+    file_count = 0
+    if cache_root.is_dir():
+        for root, _dirs, files in os.walk(cache_root):
+            for name in files:
+                path = Path(root) / name
+                try:
+                    size = path.stat().st_size
+                except OSError:
+                    continue
+                file_count += 1
+                cache_bytes += size
+                if path.suffix.lower() in _CATALOG_MEDIA_SUFFIXES:
+                    cached_media += 1
+
+    ready = cached_media > 0
+    payload: dict[str, Any] = {
+        "ready": ready,
+        "cacheDir": str(cache_root),
+        "fileCount": file_count,
+        "cachedMediaFiles": cached_media,
+        "cacheBytes": cache_bytes,
+        "layout": "hf_cache/assets/{assetId}/{fileName}",
+        "remotePreviewFallback": True,
+    }
+    if not ready:
+        payload["reason"] = (
+            "No local catalog media files are cached; search metadata, attribution, "
+            "and remote previewUrls remain available"
+        )
+    return payload

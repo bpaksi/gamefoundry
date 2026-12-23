@@ -302,7 +302,7 @@ def test_mcp_lists_all_7_tools_and_runs_full_concept_workflow(tmp_path: Path) ->
     assert mcp.notify("notifications/initialized") == 202
     assert mcp.rpc("ping")["result"] == {}
 
-    # 2. tools/list returns all 7 typed tools
+    # 2. tools/list returns typed tools, including additive project tools
     tools_resp = mcp.rpc("tools/list")
     tools = tools_resp["result"]["tools"]
     tool_names = [t["name"] for t in tools]
@@ -314,6 +314,15 @@ def test_mcp_lists_all_7_tools_and_runs_full_concept_workflow(tmp_path: Path) ->
         "refine_concept",
         "pin_reference",
         "export_sample",
+        "list_reference_collections",
+        "search_references",
+        "get_reference",
+        "list_projects",
+        "create_project",
+        "get_project",
+        "update_art_direction",
+        "research",
+        "critique_project",
     ]
     for tool in tools:
         assert tool["description"]
@@ -477,3 +486,33 @@ def test_mcp_transport_sse_batch_and_error_handling(tmp_path: Path) -> None:
     get_resp = client.get("/mcp")
     assert get_resp.status_code == 405
     assert "POST" in get_resp.headers["allow"]
+
+
+def test_mcp_reference_library_tools(tmp_path: Path) -> None:
+    settings = _seed_mcp_fixture(tmp_path)
+    ref_doc = tmp_path / "references" / "dark-tower-1981" / "NOTES.md"
+    ref_doc.parent.mkdir(parents=True, exist_ok=True)
+    ref_doc.write_text(
+        "# Dark Tower (1981)\n\n## Kingdoms\nArisilon, Brynthia, Durnin, Zenon.\n",
+        encoding="utf-8",
+    )
+
+    app = create_app(settings, model_client=_make_mock_model_client(settings))
+    mcp = _SimpleMCPClient(TestClient(app))
+
+    cols = mcp.call_tool("list_reference_collections")
+    assert cols["isError"] is False
+    assert cols["structuredContent"]["collections"][0]["name"] == "dark-tower-1981"
+
+    found = mcp.call_tool("search_references", {"q": "Arisilon"})
+    assert found["isError"] is False
+    assert found["structuredContent"]["total"] == 1
+    ref_id = found["structuredContent"]["items"][0]["id"]
+
+    fetched = mcp.call_tool("get_reference", {"ref_id": ref_id})
+    assert fetched["isError"] is False
+    assert "Brynthia" in fetched["structuredContent"]["content"]
+
+    missing = mcp.call_tool("get_reference", {"ref_id": 99999})
+    assert missing["isError"] is True
+    assert missing["structuredContent"]["error"] == "ReferenceNotFoundError"

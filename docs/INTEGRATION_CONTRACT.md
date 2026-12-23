@@ -1,0 +1,183 @@
+# GameFoundry integration contract
+
+Version: `0.2.0`  
+Canonical tracking issue: [#12](https://github.com/bpaksi/gamefoundry/issues/12)  
+Base URL: `http://127.0.0.1:8000`
+
+This contract is for ArtDesign (`bpaksi/bloodtower`) and other consumers. Existing prefixes stay compatible: `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, `/mcp`. New fields are additive.
+
+## Availability states
+
+`GET /health` always returns HTTP 200 while the process is up.
+
+| Field | Meaning |
+| --- | --- |
+| `ok` | Process is serving. Kept for existing consumers. |
+| `status` | `ready`, `degraded`, or `unavailable`. |
+| `gameart.ready` | `oga.db` is readable. |
+| `gameart.mediaCache.ready` | At least one local catalog image/audio file is cached. |
+| `references.ready` | `references.db` is readable. |
+| `modelHost.available` | Native Ollama/MLX responded. |
+
+`degraded` means catalog search can still work while media cache, references, or the model host is missing. Concept Lab and critique fall back to deterministic heuristics when the model host is offline.
+
+## Implemented endpoints
+
+### Health and discovery
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/health` | Compatible payload plus additive `status`, `version`, `gameart.mediaCache`, `references.stale`. |
+| `GET` | `/api/capabilities` | Implemented vs proposed capabilities and MCP tool names. |
+| `GET` | `/api/diagnostics` | Issues, recovery steps, provider registry. |
+| `GET` | `/api/providers` | Read-only provider list with cost fields. Paid providers are never called. |
+
+Example `GET /health` (degraded, live 2026-12-23):
+
+```json
+{
+  "ok": true,
+  "status": "degraded",
+  "service": "gamefoundry",
+  "version": "0.2.0",
+  "gameart": {
+    "ready": true,
+    "dbPath": "/data/oga.db",
+    "assetsCount": 33914,
+    "mediaCache": {
+      "ready": false,
+      "cachedMediaFiles": 0,
+      "remotePreviewFallback": true
+    }
+  },
+  "references": {
+    "ready": true,
+    "itemsCount": 278,
+    "chunksCount": 592,
+    "collectionsCount": 3,
+    "stale": false
+  },
+  "modelHost": {
+    "available": false,
+    "url": "http://host.docker.internal:11434/v1",
+    "models": []
+  }
+}
+```
+
+### GameArt (`/api/art/*`) — implemented, compatible
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/art/search?q=&type=&license=&tags=&limit=&offset=` | Mixed modalities, attribution, `previewUrls`, `cacheStatus`. |
+| `GET` | `/api/art/assets/{id}` | Full metadata and credit line. |
+| `GET` | `/api/art/assets/{id}/files/{name}` | Streams a **locally cached** file. Uncached files return **404**. |
+| `GET` | `/api/art/facets` | Types, licenses, top tags. |
+
+Uncached file error:
+
+```json
+{"detail": "File '10_basic_message_boxes_by_CharlesGabriel.png' for asset 1 is not cached locally"}
+```
+
+Consumers should render `previewUrls` when `cacheStatus.cachedFilesCount` is 0. Filling the media cache is tracked in [#18](https://github.com/bpaksi/gamefoundry/issues/18) and requires owner approval before any large download.
+
+### References (`/api/references/*`) — implemented
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/references/collections` | Collection counts by modality. |
+| `GET` | `/api/references/search?q=&collection=&modality=&limit=&offset=` | FTS5 snippets. |
+| `GET` | `/api/references/items/{id}?maxChars=&offsetChars=` | Windowed text. |
+| `GET` | `/api/references/lookup?path=&maxChars=&offsetChars=` | Same payload, keyed by relative path. |
+| `GET` | `/api/references/files/{path}` | Stream a local reference file. Path traversal returns 400. |
+| `POST` | `/api/references/reindex` | Rebuild `references.db`. |
+
+### Concept Lab (`/api/concepts/*`) — implemented, compatible
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/api/concepts` | 201 session. Additive `referenceMatches`. |
+| `GET` | `/api/concepts` / `GET /api/concepts/{id}` | List or inspect. |
+| `POST` | `/api/concepts/{id}/refine` | Refinement turn. |
+| `POST` | `/api/concepts/{id}/references` | Pin/reject. |
+| `GET` | `/api/concepts/{id}/sample` | `gamefoundry.sample.v1`. Additive `localReferences`. |
+
+When the model host is offline, `modelUsed` is `false` and `fallbackReason` explains the heuristic brief.
+
+### Model host (`/v1/*`) — implemented, compatible
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/v1/models` | Upstream models plus aliases, including `gameart-research`. Offline: 503 OpenAI-style error. |
+| `POST` | `/v1/chat/completions` | Proxy. Additive `use_references`, `reference_collection`, `reference_limit`, `enable_reference_tools`. Successful grounded responses may include `gamefoundry_references`. |
+
+Offline error:
+
+```json
+{
+  "error": {
+    "message": "Unable to reach model host at http://host.docker.internal:11434/v1: ...",
+    "type": "model_host_unavailable",
+    "code": "model_host_offline"
+  }
+}
+```
+
+### Projects and research — implemented in 0.2.0
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET`/`POST` | `/api/projects` | List or create a game-agnostic project. |
+| `GET`/`PATCH` | `/api/projects/{id}` | Inspect or rename. |
+| `PUT` | `/api/projects/{id}/art-direction` | Persistent palette, style, character/environment consistency. |
+| `POST` | `/api/projects/{id}/collections` | Named reference/asset collections. |
+| `POST` | `/api/projects/{id}/moodboards` | Mood boards of reference or GameArt ids. |
+| `POST` | `/api/projects/{id}/critique` | Cited critique; heuristic fallback if model host is offline. |
+| `POST` | `/api/research` | Cited search across references and GameArt. |
+
+### MCP (`/mcp`) — implemented, compatible
+
+`POST /mcp` Streamable HTTP JSON-RPC. Protocol versions `2025-03-26` and `2024-11-05`.
+
+Existing tools remain: `search_art`, `get_asset`, `list_facets`, `start_concept`, `refine_concept`, `pin_reference`, `export_sample`, `list_reference_collections`, `search_references`, `get_reference`.
+
+Additive tools: `list_projects`, `create_project`, `get_project`, `update_art_direction`, `research`, `critique_project`.
+
+Registration:
+
+```json
+{
+  "mcpServers": {
+    "gamefoundry": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:8000/mcp"
+    }
+  }
+}
+```
+
+## Error handling
+
+| Condition | HTTP | Shape |
+| --- | --- | --- |
+| Validation | 400 | FastAPI `{"detail": ...}` |
+| Missing asset/session/project/reference | 404 | `{"detail": ...}` |
+| Catalog or references unavailable | 503 | `{"detail": ...}` |
+| Model host offline on `/v1/*` | 503 | OpenAI `error` object |
+| Uncached catalog file | 404 | `{"detail": "... not cached locally"}` |
+| MCP tool/domain error | 200 JSON-RPC | `result.isError: true` |
+
+## Proposed, not implemented
+
+These are listed so ArtDesign does not depend on them yet:
+
+- `POST /api/art/cache` on-demand catalog media fill ([#18](https://github.com/bpaksi/gamefoundry/issues/18))
+- `POST /api/providers/{id}/generate` paid image/voice/sfx/music generation ([#16](https://github.com/bpaksi/gamefoundry/issues/16))
+- Live local model inference until Ollama/MLX is running on the host
+
+## Version compatibility
+
+- `0.1.0` consumers of `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, and `/mcp` continue to work.
+- `0.2.0` adds fields and endpoints; it does not remove or rename existing ones.
+- Sample export schema remains `gamefoundry.sample.v1`.

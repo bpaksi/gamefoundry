@@ -67,10 +67,13 @@ def check_gameart_health(settings: Settings) -> dict[str, Any]:
         with open_readonly_db(settings.db_path) as conn:
             row = conn.execute("SELECT COUNT(*) FROM assets").fetchone()
             count = int(row[0]) if row else 0
+            from src.gameart.cache import check_media_cache
+
             return {
                 "ready": True,
                 "dbPath": str(settings.db_path),
                 "assetsCount": count,
+                "mediaCache": check_media_cache(settings.hf_cache_dir),
             }
     except DatabaseUnavailableError as exc:
         return {

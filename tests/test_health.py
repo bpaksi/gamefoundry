@@ -43,6 +43,8 @@ def test_health_reports_missing_db(tmp_path: Path) -> None:
     assert body["gameart"]["ready"] is False
     assert body["gameart"]["reason"] == "oga.db not found"
     assert body["modelHost"]["url"] == "http://127.0.0.1:11434/v1"
+    assert body["status"] == "unavailable"
+    assert body["references"]["ready"] is False
 
 
 def test_health_reads_existing_oga_db(tmp_path: Path) -> None:
@@ -56,3 +58,5 @@ def test_health_reads_existing_oga_db(tmp_path: Path) -> None:
     assert body["ok"] is True
     assert body["gameart"]["ready"] is True
     assert body["gameart"]["assetsCount"] == 3
+    assert body["gameart"]["mediaCache"]["ready"] is False
+    assert body["status"] == "degraded"

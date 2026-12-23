@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+from typing import Any
+
+from src.config import Settings
+from src.gameart import check_gameart_health
+from src.mcp.tools import TOOL_DEFINITIONS
+from src.providers import list_providers
+from src.references import check_references_health
+
+SERVICE_VERSION = "0.2.0"
+
+IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
+    {"id": "health", "endpoint": "GET /health", "status": "implemented"},
+    {"id": "gameart-search", "endpoint": "GET /api/art/search", "status": "implemented"},
+    {"id": "gameart-asset", "endpoint": "GET /api/art/assets/{id}", "status": "implemented"},
+    {
+        "id": "gameart-file",
+        "endpoint": "GET /api/art/assets/{id}/files/{name}",
+        "status": "implemented",
+    },
+    {"id": "gameart-facets", "endpoint": "GET /api/art/facets", "status": "implemented"},
+    {"id": "references", "endpoint": "/api/references/*", "status": "implemented"},
+    {"id": "concepts", "endpoint": "/api/concepts/*", "status": "implemented"},
+    {"id": "model-proxy", "endpoint": "/v1/*", "status": "implemented"},
+    {"id": "mcp", "endpoint": "POST /mcp", "status": "implemented"},
+    {"id": "projects", "endpoint": "/api/projects/*", "status": "implemented"},
+    {"id": "research", "endpoint": "POST /api/research", "status": "implemented"},
+    {"id": "capabilities", "endpoint": "GET /api/capabilities", "status": "implemented"},
+    {"id": "diagnostics", "endpoint": "GET /api/diagnostics", "status": "implemented"},
+    {"id": "providers", "endpoint": "GET /api/providers", "status": "implemented"},
+)
+
+PROPOSED_CAPABILITIES: tuple[dict[str, str], ...] = (
+    {
+        "id": "catalog-media-fill",
+        "endpoint": "POST /api/art/cache",
+        "status": "proposed",
+        "notes": "On-demand media download is gated on owner approval.",
+    },
+    {
+        "id": "paid-generation",
+        "endpoint": "POST /api/providers/{id}/generate",
+        "status": "proposed",
+        "notes": "Unified image/voice/sfx/music generation with cost quotes.",
+    },
+)
+
+
+def availability_status(
+    *,
+    gameart: dict[str, Any],
+    references: dict[str, Any],
+    model_host: dict[str, Any],
+) -> str:
+    if not gameart.get("ready"):
+        return "unavailable"
+    media_ready = bool((gameart.get("mediaCache") or {}).get("ready"))
+    refs_ready = bool(references.get("ready"))
+    model_ready = bool(model_host.get("available"))
+    if media_ready and refs_ready and model_ready:
+        return "ready"
+    return "degraded"
+
+
+def build_health_payload(
+    settings: Settings,
+    model_host: dict[str, Any],
+) -> dict[str, Any]:
+    gameart = check_gameart_health(settings)
+    references = check_references_health(settings)
+    status = availability_status(gameart=gameart, references=references, model_host=model_host)
+    return {
+        "ok": True,
+        "status": status,
+        "service": "gamefoundry",
+        "version": SERVICE_VERSION,
+        "gameart": gameart,
+        "references": references,
+        "modelHost": model_host,
+    }
+
+
+def build_capabilities(
+    settings: Settings,
+    model_host: dict[str, Any],
+) -> dict[str, Any]:
+    health = build_health_payload(settings, model_host)
+    return {
+        "service": "gamefoundry",
+        "version": SERVICE_VERSION,
+        "status": health["status"],
+        "contract": "docs/INTEGRATION_CONTRACT.md",
+        "compatibility": {
+            "preservedPrefixes": ["/health", "/api/art", "/api/concepts", "/v1", "/mcp"],
+            "additiveFields": True,
+        },
+        "mcp": {
+            "endpoint": "/mcp",
+            "protocolVersions": ["2025-03-26", "2024-11-05"],
+            "tools": [tool.name for tool in TOOL_DEFINITIONS],
+        },
+        "implemented": list(IMPLEMENTED_CAPABILITIES),
+        "proposed": list(PROPOSED_CAPABILITIES),
+        "availability": {
+            "gameart": health["gameart"],
+            "references": health["references"],
+            "modelHost": health["modelHost"],
+        },
+    }
+
+
+def build_diagnostics(
+    settings: Settings,
+    model_host: dict[str, Any],
+) -> dict[str, Any]:
+    health = build_health_payload(settings, model_host)
+    issues: list[dict[str, str]] = []
+    recovery: list[str] = []
+
+    if not health["gameart"].get("ready"):
+        issues.append({"id": "oga-db-missing", "severity": "error"})
+        recovery.append("Mount ./data containing oga.db and restart the container.")
+    media = health["gameart"].get("mediaCache") or {}
+    if health["gameart"].get("ready") and not media.get("ready"):
+        issues.append({"id": "catalog-media-uncached", "severity": "warning"})
+        recovery.append(
+            "Catalog search still works. Use previewUrls until local media is cached. "
+            "Do not download the full corpus without owner approval."
+        )
+    if not health["references"].get("ready"):
+        issues.append({"id": "references-unindexed", "severity": "warning"})
+        recovery.append("POST /api/references/reindex after placing files in ./data/references.")
+    elif health["references"].get("stale"):
+        issues.append({"id": "references-stale", "severity": "warning"})
+        recovery.append("POST /api/references/reindex to refresh the local reference index.")
+    if not model_host.get("available"):
+        issues.append({"id": "model-host-offline", "severity": "warning"})
+        recovery.append(
+            "Start native Ollama or MLX on macOS. Concept Lab and critique fall back to heuristics."
+        )
+
+    return {
+        "service": "gamefoundry",
+        "version": SERVICE_VERSION,
+        "status": health["status"],
+        "health": health,
+        "issues": issues,
+        "recovery": recovery,
+        "providers": list_providers(
+            settings,
+            model_host_available=bool(model_host.get("available")),
+        ),
+        "dataDir": str(settings.data_dir),
+    }

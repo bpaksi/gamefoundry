@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY pyproject.toml ./
 COPY src ./src
 COPY tests ./tests
+COPY docs ./docs
 
 RUN mkdir -p /data
 
