@@ -201,6 +201,51 @@ Public-domain works from museums with an open API and no key ([#23](https://gith
 - The museum gets the search words, the paging and the names of the fields, and nothing else.
 - `/health` has `museums`: for each one `available`, `checkedAt` and `reason`, from its last answer. Before the first search `available` is `null`. It never asks the museum, and never changes `status`.
 
+### Mouth map (`POST /api/mouth-map`)
+
+When each mouth shape shows in a recorded line, worked out by [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) on the machine GameFoundry runs on ([#30](https://github.com/bpaksi/gamefoundry/issues/30)).
+
+**The request** is the recording itself as the body, not a form.
+
+- `Content-Type` is `audio/wav`, `audio/ogg` or `audio/mp4` (for an M4A).
+- `Mouth-Map-Words` is optional: the words that are spoken, as percent-encoded UTF-8, up to 2,000 characters. They make the map better. They go in a header so a script never lands in an access log.
+
+```sh
+curl -H 'Content-Type: audio/wav' -H 'Mouth-Map-Words: The%20road%20is%20closed.' \
+  --data-binary @line.wav http://127.0.0.1:8000/api/mouth-map
+```
+
+```json
+{
+  "shapes": [
+    {"shape": "X", "start": 0.0, "end": 0.45},
+    {"shape": "F", "start": 0.45, "end": 0.72}
+  ],
+  "seconds": 0.72,
+  "sha256": "…",
+  "rhubarb": "1.14.0"
+}
+```
+
+- `shapes` are in order, touch each other and cover the whole recording. `X` is a closed mouth at rest, and `A` to `H` are Rhubarb's eight speaking shapes.
+- `sha256` is of the recording as it was sent, so a map can be matched to its take.
+- **Wait longer than 180 seconds for the answer.** A 3 second line takes about 5 seconds, and one of 60 seconds nearly 2 minutes.
+- Nothing is kept: the recording is deleted after the answer, whatever it is. Hanging up stops the work.
+
+| HTTP | When |
+| --- | --- |
+| 400 | No recording, or words that are too long or not encoded |
+| 408 | The recording took longer than 60 seconds to arrive |
+| 413 | Larger than 20 MB |
+| 415 | Another `Content-Type` |
+| 422 | Damaged, silent, or longer than 60 seconds |
+| 429 | Another map is being made. One is made at a time, so try again |
+| 502 | Rhubarb failed on it |
+| 503 | Mouth maps are off |
+| 504 | It took longer than 180 seconds |
+
+Each has a `detail` to show. `/health` has `mouthMap`: `{"available": true, "rhubarb": "1.14.0"}`, or `available: false` with a `reason`. It never changes `status`.
+
 ### References (`/api/references/*`) — implemented
 
 | Method | Path | Notes |
@@ -303,5 +348,5 @@ These are listed so ArtDesign does not depend on them yet:
 - `0.1.0` consumers of `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, and `/mcp` continue to work.
 - `0.2.0` adds fields and endpoints; it does not remove or rename existing ones.
 - `0.3.0` adds playing and listing sounds; it does not remove or rename existing ones.
-- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It adds museums, the `effects` and `ambience` types and `sound` on each result, and puts sound-only searches in a new order. It does not remove or rename a field.
+- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It adds museums, mouth maps, the `effects` and `ambience` types and `sound` on each result, and puts sound-only searches in a new order. It does not remove or rename a field.
 - Sample export schema remains `gamefoundry.sample.v1`.

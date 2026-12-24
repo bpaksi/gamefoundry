@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from src.api.art import router as art_router
 from src.api.concepts import router as concepts_router
+from src.api.mouthmap import router as mouthmap_router
 from src.api.museums import router as museums_router
 from src.api.projects import router as projects_router
 from src.api.references import router as references_router
@@ -15,6 +16,7 @@ from src.concept import ConceptStore
 from src.config import Settings, load_settings
 from src.mcp import mcp_router
 from src.model.client import ModelHostClient
+from src.mouthmap import MouthMaps
 from src.museums import Museums
 from src.ops import SERVICE_VERSION, build_health_payload, optional_parts
 from src.projects import ProjectStore
@@ -27,6 +29,7 @@ def create_app(
     concept_store: ConceptStore | None = None,
     project_store: ProjectStore | None = None,
     museums: Museums | None = None,
+    mouth_maps: MouthMaps | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Gamefoundry",
@@ -39,8 +42,10 @@ def create_app(
     app.state.concept_store = concept_store or ConceptStore(cfg.data_dir / "concepts")
     app.state.project_store = project_store or ProjectStore(cfg.data_dir / "projects")
     app.state.museums = museums or Museums()
+    app.state.mouth_maps = mouth_maps or MouthMaps(cfg.rhubarb_path)
     app.include_router(art_router)
     app.include_router(museums_router)
+    app.include_router(mouthmap_router)
     app.include_router(concepts_router)
     app.include_router(references_router)
     app.include_router(projects_router)

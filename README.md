@@ -6,6 +6,7 @@ Gamefoundry is a standalone, game-agnostic service: open art, sound and museum s
 
 - **GameArt multi-modal REST API** (`/api/art/*`): FTS5 search over local OpenGameArt / HuggingFace data (`./data/oga.db` and `./data/hf_cache`), returning mixed images, SFX, and audio with license/attribution credits, facets, and safe local file streaming.
 - **Museum search** (`/api/museums/*`): works the Art Institute of Chicago marks public domain, in the same shape as open art. Only the search words are sent.
+- **Mouth maps** (`POST /api/mouth-map`): when each mouth shape shows in a recorded line, from [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) 1.14.0 (MIT). Optional: without Rhubarb everything else works.
 - **Local Reference Library** (`/api/references/*`): FTS5 search and file streaming over user-supplied local reference collections (`./data/references/` indexed into `./data/references.db`) including Markdown notes, CSV tables, PDF rulebooks (page-by-page), images, and audio.
 - **Optional model proxy** (`/v1/*`): with `MODEL_HOST_URL` set, an OpenAI-compatible proxy with game-art model aliases (`gameart-prompt`, `gameart-vision`, `gameart-critique`, `gameart-research`), automatic RAG grounding (`use_references: true` / `gameart-research`) and tool-calling (`enable_reference_tools: true`). With none set, which is normal, it says so and everything else works.
 - **Iterative Concept Session & Sample export** (`/api/concepts/*`): start from a plain-English concept, refine across turns with local reference grounding, pin/reject reference assets, and export a `gamefoundry.sample.v1` handoff package (tuned image/audio prompts, pinned references, and attribution credits) ready for downstream asset generators such as Nano Banana.
@@ -38,6 +39,7 @@ Settings are environment variables. Set them in the shell or in the service file
 | `DATA_DIR` | Where the data is. `/data` when it isn't set |
 | `HF_HOME` | Where fetched media is kept. `hf_cache` in the data folder when it isn't set |
 | `GAMEFOUNDRY_ONDEMAND_CACHE` | `true` lets it fetch a file from OpenGameArt when one is played, pinned or exported |
+| `RHUBARB_PATH` | The `rhubarb` program, with its `res` folder beside it. Left out, mouth maps are off |
 | `MODEL_HOST_URL` | An OpenAI-compatible model, such as `http://127.0.0.1:8080/v1`. Left out, there is no model |
 | `MODEL_HOST_TIMEOUT` | How long to wait for that model, in seconds. 30 when it isn't set. ArtDesign gives up after 180 |
 | `GAMEART_PROMPT_MODEL`, `GAMEART_VISION_MODEL`, `GAMEART_CRITIQUE_MODEL` | Which model each alias uses |
@@ -68,6 +70,7 @@ With no model, or one that is stopped, concepts and critiques use their built-in
 | `GET /api/art/facets` | Available asset types, licenses, and top tags with counts |
 | `GET /api/museums/search?q=&limit=&offset=` | Public-domain works from the Art Institute of Chicago |
 | `GET /api/museums/{museum}/works/{id}` | One museum work and its picture |
+| `POST /api/mouth-map` | The mouth shapes of a WAV, OGG or M4A recording. Needs Rhubarb |
 | `GET /api/references/collections` | List indexed local reference collections with file and modality counts |
 | `GET /api/references/search?q=&collection=&modality=&limit=&offset=` | FTS5 search over local reference docs, CSVs, PDFs, images, and audio with snippets |
 | `GET /api/references/items/{id}?maxChars=&offsetChars=` | Reference item metadata, section/page outline, and windowed text content |

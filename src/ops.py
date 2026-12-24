@@ -31,6 +31,7 @@ IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
         "endpoint": "GET /api/museums/{museum}/works/{id}",
         "status": "implemented",
     },
+    {"id": "mouth-map", "endpoint": "POST /api/mouth-map", "status": "implemented"},
     {"id": "references", "endpoint": "/api/references/*", "status": "implemented"},
     {"id": "concepts", "endpoint": "/api/concepts/*", "status": "implemented"},
     {"id": "model-proxy", "endpoint": "/v1/*", "status": "implemented"},
@@ -71,7 +72,7 @@ def availability_status(
 
 def optional_parts(state: Any) -> dict[str, Any]:
     """Parts that report on themselves and never change `status`. Nothing is asked for this."""
-    return {"museums": state.museums.health()}
+    return {"museums": state.museums.health(), "mouthMap": state.mouth_maps.health()}
 
 
 def build_health_payload(

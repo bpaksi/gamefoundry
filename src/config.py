@@ -44,6 +44,8 @@ class Settings:
     gameart_research_model: str | None = None
     model_presets_json: str | None = None
     ondemand_cache: bool = False
+    # The Rhubarb Lip Sync program. Mouth maps are off without it.
+    rhubarb_path: Path | None = None
 
     def __post_init__(self) -> None:
         if self.references_dir is None:
@@ -82,6 +84,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         if references_db_raw and references_db_raw.strip()
         else (data_dir / "references.db")
     )
+    rhubarb = _first_non_empty(source, "RHUBARB_PATH")
     return Settings(
         data_dir=data_dir,
         db_path=data_dir / "oga.db",
@@ -108,4 +111,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ),
         ondemand_cache=(source.get("GAMEFOUNDRY_ONDEMAND_CACHE") or "").strip().lower()
         in {"1", "true", "yes", "on"},
+        rhubarb_path=Path(rhubarb).expanduser() if rhubarb else None,
     )
