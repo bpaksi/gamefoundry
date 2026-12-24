@@ -103,7 +103,7 @@ Searching for sounds ([#28](https://github.com/bpaksi/gamefoundry/issues/28)):
 | `music` | Music. A track marked as an ambience is under both |
 | `audio`, `sfx` | As before: every sound, and every sound effect |
 
-- When every `type` asked for is a sound, entries with every word come first. Then a word in the title or a tag beats one in the description, a neighbour (swamp for marsh), and the start of a longer word (crowd for crow). Effects come before music when they match equally well.
+- When every `type` asked for is a sound, entries with every word come first. Then a word in the title beats one in a tag, which beats one in the description, a neighbour (swamp for marsh), and the start of a longer word (crowd for crow). Effects come before music when they match equally well.
 - `effects` and `ambience` also find a word's singular or plural and its neighbours. **`audio`, `sfx` and `music` give the same entries as in 0.3.0, in the new order.**
 - A search with no `type`, or with any type that is not a sound, keeps its entries and its order.
 

@@ -100,7 +100,8 @@ def match_query(words: list[str], *, widen: bool) -> str:
 
 
 # How well one entry has one word, best first.
-_TITLE_OR_TAG = 4
+_TITLE = 5
+_TAG = 4
 _DESCRIPTION = 3
 _NEIGHBOUR = 2
 _WEAK = 1  # the start of a longer word, or a neighbour in the description
@@ -115,7 +116,8 @@ def word_strengths(conn: sqlite3.Connection, word: str) -> dict[int, int]:
         ladder.append((f"{{description}} : ({near})", _WEAK))
         ladder.append((f"{{title tags_text}} : ({near})", _NEIGHBOUR))
     ladder.append((f"{{description}} : ({own})", _DESCRIPTION))
-    ladder.append((f"{{title tags_text}} : ({own})", _TITLE_OR_TAG))
+    ladder.append((f"{{tags_text}} : ({own})", _TAG))
+    ladder.append((f"{{title}} : ({own})", _TITLE))
     strengths: dict[int, int] = {}
     for query, strength in ladder:
         rows = conn.execute("SELECT rowid FROM assets_fts WHERE assets_fts MATCH ?", (query,))
