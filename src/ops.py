@@ -8,7 +8,7 @@ from src.mcp.tools import TOOL_DEFINITIONS
 from src.providers import list_providers
 from src.references import check_references_health
 
-SERVICE_VERSION = "0.2.0"
+SERVICE_VERSION = "0.3.0"
 
 IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
     {"id": "health", "endpoint": "GET /health", "status": "implemented"},

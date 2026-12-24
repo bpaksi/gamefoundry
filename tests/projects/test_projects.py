@@ -131,7 +131,7 @@ def test_capabilities_diagnostics_and_providers(tmp_path: Path) -> None:
     assert "mediaCache" in health["gameart"] or health["gameart"]["ready"] is False
 
     caps = client.get("/api/capabilities").json()
-    assert caps["version"] == "0.2.0"
+    assert caps["version"] == "0.3.0"
     implemented_ids = {item["id"] for item in caps["implemented"]}
     assert "projects" in implemented_ids
     proposed_ids = {item["id"] for item in caps["proposed"]}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
@@ -17,12 +18,18 @@ from src.gameart import (
     search_assets,
 )
 from src.gameart.ondemand import cache_asset_files
+from src.gameart.sounds import SoundError, list_sounds, sound_file
 
 router = APIRouter(prefix="/api/art", tags=["gameart"])
 
 
 def _settings(request: Request) -> Settings:
     return request.app.state.settings
+
+
+def _transport(request: Request) -> httpx.BaseTransport | None:
+    """Only tests set this, so none of them reaches OpenGameArt."""
+    return getattr(request.app.state, "catalog_transport", None)
 
 
 @router.get("/search")
@@ -86,10 +93,53 @@ def art_asset_cache(request: Request, asset_id: int) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/assets/{asset_id}/files/{name:path}")
-def art_asset_file(request: Request, asset_id: int, name: str) -> FileResponse:
+@router.get("/assets/{asset_id}/sounds")
+def art_asset_sounds(
+    request: Request,
+    asset_id: int,
+    open_archive: str | None = Query(default=None, alias="open"),
+) -> dict[str, Any]:
+    """Every sound of an asset. `open` names one zip to download and look inside."""
     try:
+        return list_sounds(
+            _settings(request),
+            asset_id,
+            open_archive=open_archive,
+            transport=_transport(request),
+        )
+    except SoundError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    except InvalidFilePathError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DatabaseUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AssetNotFoundError, CachedFileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/assets/{asset_id}/files/{name:path}")
+def art_asset_file(
+    request: Request,
+    asset_id: int,
+    name: str,
+    member: str | None = Query(default=None),
+    fetch: bool = Query(default=False),
+) -> FileResponse:
+    """One local file. For a sound, `fetch` may download it and `member` picks it from a zip."""
+    try:
+        if member is not None or fetch:
+            file_path, media_type, own_name = sound_file(
+                _settings(request),
+                asset_id,
+                name,
+                member=member,
+                fetch=fetch,
+                transport=_transport(request),
+            )
+            return FileResponse(path=file_path, media_type=media_type, filename=own_name)
         file_path, media_type = get_asset_file(_settings(request), asset_id, name)
+    except SoundError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     except InvalidFilePathError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except DatabaseUnavailableError as exc:

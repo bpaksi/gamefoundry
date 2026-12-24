@@ -13,7 +13,7 @@ MCP_PROTOCOL_VERSION = "2025-03-26"
 SUPPORTED_PROTOCOL_VERSIONS = frozenset({"2025-03-26", "2024-11-05"})
 SERVER_INFO = {
     "name": "gamefoundry",
-    "version": "0.2.0",
+    "version": "0.3.0",
 }
 
 router = APIRouter(tags=["mcp"])

@@ -1,6 +1,6 @@
 # GameFoundry integration contract
 
-Version: `0.2.0`  
+Version: `0.3.0`  
 Canonical tracking issue: [#12](https://github.com/bpaksi/gamefoundry/issues/12)  
 Base URL: `http://127.0.0.1:8000`
 
@@ -39,7 +39,7 @@ Example `GET /health` (degraded, live 2026-12-23):
   "ok": true,
   "status": "degraded",
   "service": "gamefoundry",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "gameart": {
     "ready": true,
     "dbPath": "/data/oga.db",
@@ -72,8 +72,37 @@ Example `GET /health` (degraded, live 2026-12-23):
 | `GET` | `/api/art/search?q=&type=&license=&tags=&limit=&offset=` | Mixed modalities, attribution, `previewUrls`, `cacheStatus`. |
 | `GET` | `/api/art/assets/{id}` | Full metadata and credit line. |
 | `GET` | `/api/art/assets/{id}/files/{name}` | Streams a **locally cached** file. Uncached files return **404**. |
+| `GET` | `/api/art/assets/{id}/files/{name}?fetch=true` | Plays one sound, downloading that file alone the first time. Supports `Range`, so a player can seek. |
+| `GET` | `/api/art/assets/{id}/files/{zip}?member={path}&fetch=true` | Plays one sound from inside a zip. |
+| `GET` | `/api/art/assets/{id}/sounds?open={zip}` | Every sound of an asset. `open` is optional and downloads that zip to list what is in it. |
 | `POST` | `/api/art/assets/{id}/cache` | On-demand download of that asset's catalog files only. Also runs when pinning or exporting. |
 | `GET` | `/api/art/facets` | Types, licenses, top tags. |
+
+Sounds ([#27](https://github.com/bpaksi/gamefoundry/issues/27)):
+
+```json
+{
+  "assetId": 2,
+  "sounds": [
+    {
+      "name": "wind/low.ogg",
+      "archive": "ambience.zip",
+      "size": "212.4 Kb",
+      "mediaType": "audio/ogg",
+      "cached": true,
+      "seconds": 31.5,
+      "streamUrl": "/api/art/assets/2/files/ambience.zip?member=wind%2Flow.ogg&fetch=true"
+    }
+  ],
+  "archives": [{"name": "ambience.zip", "size": "4.1 Mb", "state": "open", "reason": null}]
+}
+```
+
+- `seconds` is `null` until that sound has been played once, or when its length cannot be read.
+- A first play answers only when the whole file is here. A 15.7 MB recording took 30 seconds on 2026-12-24, so show the wait for a large `size`.
+- An archive's `state` is `closed` (not downloaded, ask with `open`), `open`, `unreadable` or `unsupported`. Only zips can be opened.
+- Only sounds can be fetched this way, only from OpenGameArt, and only up to 64 MB each, packed or unpacked.
+- `413` is too large, `415` not a sound or not a zip, `422` a damaged or locked zip, `502` the site did not give the file, `503` downloads are turned off. Each has a `detail` to show.
 
 Uncached file error:
 
@@ -184,4 +213,5 @@ These are listed so ArtDesign does not depend on them yet:
 
 - `0.1.0` consumers of `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, and `/mcp` continue to work.
 - `0.2.0` adds fields and endpoints; it does not remove or rename existing ones.
+- `0.3.0` adds playing and listing sounds; it does not remove or rename existing ones.
 - Sample export schema remains `gamefoundry.sample.v1`.
