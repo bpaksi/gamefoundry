@@ -85,6 +85,38 @@ Example `GET /health` with no model set:
 | `POST` | `/api/art/assets/{id}/cache` | On-demand download of that asset's catalog files only. Also runs when pinning or exporting. |
 | `GET` | `/api/art/facets` | Types, licenses, top tags. |
 
+Searching for sounds ([#28](https://github.com/bpaksi/gamefoundry/issues/28)):
+
+| `type` | Gives |
+| --- | --- |
+| `effects` | Sound effects that are not an ambience |
+| `ambience` | Effects and music marked as an ambience by a tag or the title |
+| `music` | Music. A track marked as an ambience is under both |
+| `audio`, `sfx` | As before: every sound, and every sound effect |
+
+- When every `type` asked for is a sound, entries with every word come first. Then a word in the title or a tag beats one in the description, a neighbour (swamp for marsh), and the start of a longer word (crowd for crow). Effects come before music when they match equally well.
+- `effects` and `ambience` also find a word's singular or plural and its neighbours. **`audio`, `sfx` and `music` give the same entries as in 0.3.0, in the new order.**
+- A search with no `type`, or with any type that is not a sound, keeps its entries and its order.
+
+Every result whose `modality` is `sfx` or `audio` has a `sound`:
+
+```json
+{
+  "playable": true,
+  "packed": false,
+  "loop": true,
+  "category": "ambience",
+  "size": "2.4 Mb",
+  "seconds": null,
+  "licence": {"shareAlike": false, "gplOnly": false}
+}
+```
+
+- `playable` means a sound file is here or can be fetched. `size` and `seconds` are for the first one. `seconds` is known only once that file is here.
+- `packed` means its sounds, if any, are inside a zip. List them with `/sounds?open=`.
+- `loop` means it is tagged or titled as one. `category` is `effects`, `ambience` or `music`.
+- Licences are alternatives, so a mark is set only when no freer one is offered. `gplOnly` is every licence a GPL. `shareAlike` is a share-alike licence with nothing freer beside it. `CC0, GPL 3.0` is neither.
+
 Sounds ([#27](https://github.com/bpaksi/gamefoundry/issues/27)):
 
 ```json
@@ -221,5 +253,5 @@ These are listed so ArtDesign does not depend on them yet:
 - `0.1.0` consumers of `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, and `/mcp` continue to work.
 - `0.2.0` adds fields and endpoints; it does not remove or rename existing ones.
 - `0.3.0` adds playing and listing sounds; it does not remove or rename existing ones.
-- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It does not remove or rename a field.
+- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It adds the `effects` and `ambience` types and `sound` on each result, and puts sound-only searches in a new order. It does not remove or rename a field.
 - Sample export schema remains `gamefoundry.sample.v1`.

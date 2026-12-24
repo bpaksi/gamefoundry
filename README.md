@@ -60,7 +60,7 @@ With no model, or one that is stopped, concepts and critiques use their built-in
 | `GET /api/capabilities` | Implemented vs proposed capabilities and MCP tool names |
 | `GET /api/diagnostics` | Degradation issues, recovery steps, and provider registry |
 | `GET /api/providers` | Read-only local/proposed production providers with cost fields |
-| `GET /api/art/search?q=&type=&license=&tags=&limit=&offset=` | Multi-modal search returning mixed images, SFX, and audio with `byModality` counts |
+| `GET /api/art/search?q=&type=&license=&tags=&limit=&offset=` | Multi-modal search returning mixed images, SFX, and audio with `byModality` counts. `type` can be `effects`, `ambience` or `music` for sounds |
 | `GET /api/art/assets/{id}` | Full asset metadata, file list, cache status, and formatted attribution credit |
 | `GET /api/art/assets/{id}/files/{name}` | Stream a cached image/audio file from `hf_cache` (path-traversal protected) |
 | `POST /api/art/assets/{id}/cache` | On-demand cache of one catalog asset's listed files |

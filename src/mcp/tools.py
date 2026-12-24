@@ -471,7 +471,8 @@ TOOL_DEFINITIONS: tuple[MCPToolDefinition, ...] = (
         name="search_art",
         description=(
             "Multi-modal search over local GameArt (oga.db) returning candidate images, "
-            "SFX, and audio with license, attribution, and file/preview URLs."
+            "SFX, and audio with license, attribution, and file/preview URLs. For sounds, set type "
+            "to effects, ambience or music."
         ),
         input_model=SearchArtInput,
         handler=_handle_search_art,

@@ -30,6 +30,7 @@ from src.gameart.ondemand import (
     FileTooLargeError,
     download_catalog_file,
 )
+from src.gameart.sound_search import describe
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +206,7 @@ def sound_file(
     return dest, guess_media_type(member), Path(member).name
 
 
-def _seconds(path: Path | None) -> float | None:
+def sound_seconds(path: Path | None) -> float | None:
     """A cached sound's length, or None when it is not here or its header cannot be read."""
     if path is None:
         return None
@@ -215,6 +216,20 @@ def _seconds(path: Path | None) -> float | None:
         logger.info("No length for %s: %s", path, exc)
         return None
     return round(duration, 2) if duration else None
+
+
+def sound_summary(settings: Settings, asset: dict[str, Any]) -> dict[str, Any]:
+    """What a search says about a sound: its first playable file, without opening or fetching."""
+    names = [file["name"] for file in asset["files"]]
+    first = next((file for file in asset["files"] if _suffix(file["name"]) in SOUND_SUFFIXES), None)
+    here = _cached(settings, asset["id"], first["name"]) if first and first["cached"] else None
+    return describe(
+        asset,
+        playable=first is not None and (here is not None or settings.ondemand_cache),
+        packed=first is None and any(_suffix(name) == ".zip" for name in names),
+        size=(first["size"] or None) if first else None,
+        seconds=sound_seconds(here),
+    )
 
 
 def list_sounds(
@@ -254,7 +269,7 @@ def list_sounds(
                     "size": size,
                     "mediaType": guess_media_type(name),
                     "cached": cached is not None,
-                    "seconds": _seconds(cached),
+                    "seconds": sound_seconds(cached),
                     "streamUrl": f"{url}?fetch=true",
                 }
             )
@@ -288,7 +303,7 @@ def list_sounds(
                         "size": f"{info.file_size / 1024:.1f} Kb",
                         "mediaType": guess_media_type(info.filename),
                         "cached": here is not None,
-                        "seconds": _seconds(here),
+                        "seconds": sound_seconds(here),
                         "streamUrl": f"{url}?member={quote(info.filename, safe='')}&fetch=true",
                     }
                 )
