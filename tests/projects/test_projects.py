@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from src.config import load_settings
 from src.main import create_app
+from src.ops import SERVICE_VERSION
 from src.references import rebuild_references_index
 
 
@@ -131,7 +132,7 @@ def test_capabilities_diagnostics_and_providers(tmp_path: Path) -> None:
     assert "mediaCache" in health["gameart"] or health["gameart"]["ready"] is False
 
     caps = client.get("/api/capabilities").json()
-    assert caps["version"] == "0.2.0"
+    assert caps["version"] == SERVICE_VERSION
     implemented_ids = {item["id"] for item in caps["implemented"]}
     assert "projects" in implemented_ids
     proposed_ids = {item["id"] for item in caps["proposed"]}

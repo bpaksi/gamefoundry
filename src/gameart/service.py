@@ -17,6 +17,8 @@ from src.gameart.db import (
     InvalidFilePathError,
     open_readonly_db,
 )
+from src.gameart.sound_search import AMBIENCE, AMBIENCE_WORDS, EFFECTS, match_query, rank
+from src.gameart.sounds import sound_summary
 
 ART_TYPE_TO_MODALITY: dict[str, str] = {
     "2d art": "image",
@@ -87,14 +89,42 @@ def expand_type_filters(raw_type: str | None) -> list[str]:
     return expanded
 
 
-def build_fts_query(raw_query: str | None) -> str | None:
-    """Sanitize a user query into a safe FTS5 MATCH expression with prefix matching."""
+# An entry marked as an ambience by its title or tags.
+_AMBIENCE_SQL = "a.id IN (SELECT rowid FROM assets_fts WHERE assets_fts MATCH ?)"
+_AMBIENCE_MATCH = "{title tags_text} : (" + " OR ".join(f'"{w}"' for w in AMBIENCE_WORDS) + ")"
+_SOUND_TYPES = ("sound effect", "music")
+
+
+def _type_clause(raw_type: str | None) -> tuple[str, list[Any]]:
+    """The SQL for a `type`, or an empty string for every type."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    plain: list[str] = []
+    for token in expand_type_filters(raw_type):
+        if token == EFFECTS:
+            clauses.append(f"(LOWER(a.art_type) = 'sound effect' AND NOT {_AMBIENCE_SQL})")
+            params.append(_AMBIENCE_MATCH)
+        elif token == AMBIENCE:
+            clauses.append(
+                f"(LOWER(a.art_type) IN ('sound effect', 'music') AND {_AMBIENCE_SQL})"
+            )
+            params.append(_AMBIENCE_MATCH)
+        else:
+            plain.append(token)
+    if plain:
+        clauses.append(f"LOWER(a.art_type) IN ({', '.join('?' for _ in plain)})")
+        params.extend(plain)
+    return (f"({' OR '.join(clauses)})" if clauses else ""), params
+
+
+def search_words(raw_query: str | None) -> list[str]:
+    """The words of a query, without the ones that say nothing."""
     if not raw_query or not raw_query.strip():
-        return None
+        return []
 
     tokens = [tok.lower() for tok in _TOKEN_RE.findall(raw_query)]
     if not tokens:
-        return None
+        return []
 
     meaningful = [tok for tok in tokens if tok not in _FTS_STOPWORDS]
     selected = meaningful if meaningful else tokens
@@ -106,7 +136,13 @@ def build_fts_query(raw_query: str | None) -> str | None:
             seen.add(tok)
             deduped.append(tok)
 
-    return " OR ".join(f'"{tok}"*' for tok in deduped)
+    return deduped
+
+
+def build_fts_query(raw_query: str | None) -> str | None:
+    """Sanitize a user query into a safe FTS5 MATCH expression with prefix matching."""
+    words = search_words(raw_query)
+    return " OR ".join(f'"{word}"*' for word in words) if words else None
 
 
 def _parse_json_list(raw: str | None) -> list[Any]:
@@ -223,12 +259,31 @@ def search_assets(
     limit: int = 20,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """Multi-modal search over oga.db with FTS5, filters, pagination, and modality summary."""
+    """Multi-modal search over oga.db with FTS5, filters, pagination, and modality summary.
+
+    A search for sounds alone is put in the order that suits a beat (#28). Any other search keeps
+    the plain bm25 order.
+    """
     clamped_limit = max(1, min(limit, 100))
     clamped_offset = max(0, offset)
 
     fts_query = build_fts_query(q)
     type_filters = expand_type_filters(art_type)
+    sounds_only = bool(type_filters) and all(
+        token in (*_SOUND_TYPES, EFFECTS, AMBIENCE) for token in type_filters
+    )
+    ranked_words: list[str] = []
+    if sounds_only and fts_query is not None:
+        words = search_words(q)
+        if type_filters == [AMBIENCE]:
+            # Every one of these is an ambience, so the word itself tells none apart.
+            words = [word for word in words if word not in AMBIENCE_WORDS]
+        ranked_words = words
+        fts_query = (
+            match_query(words, widen=EFFECTS in type_filters or AMBIENCE in type_filters)
+            if words
+            else None
+        )
     license_filters = [lic.lower() for lic in _split_csv(license_filter)]
     tag_filters = [tag.lower() for tag in _split_csv(tags)]
 
@@ -241,10 +296,10 @@ def search_assets(
         where_clauses.append("assets_fts MATCH ?")
         params.append(fts_query)
 
-    if type_filters:
-        placeholders = ", ".join("?" for _ in type_filters)
-        where_clauses.append(f"LOWER(a.art_type) IN ({placeholders})")
-        params.extend(type_filters)
+    type_sql, type_params = _type_clause(art_type)
+    if type_sql:
+        where_clauses.append(type_sql)
+        params.extend(type_params)
 
     if license_filters:
         placeholders = ", ".join("?" for _ in license_filters)
@@ -287,12 +342,25 @@ def search_assets(
             modality = classify_modality(str(mrow["art_type"] or ""))
             by_modality[modality] = by_modality.get(modality, 0) + cnt
 
-        item_rows = conn.execute(
-            f"SELECT a.* {from_clause}{where_sql}{order_sql} LIMIT ? OFFSET ?",
-            [*params, clamped_limit, clamped_offset],
-        ).fetchall()
+        if ranked_words:
+            found = conn.execute(
+                f"SELECT a.id, a.art_type {from_clause}{where_sql}{order_sql}", params
+            ).fetchall()
+            page = rank(conn, ranked_words, found)[clamped_offset : clamped_offset + clamped_limit]
+            item_rows = [
+                conn.execute("SELECT * FROM assets WHERE id = ?", (row["id"],)).fetchone()
+                for row in page
+            ]
+        else:
+            item_rows = conn.execute(
+                f"SELECT a.* {from_clause}{where_sql}{order_sql} LIMIT ? OFFSET ?",
+                [*params, clamped_limit, clamped_offset],
+            ).fetchall()
 
     items = [_serialize_asset(row, settings.hf_cache_dir) for row in item_rows]
+    for item in items:
+        if item["modality"] in ("sfx", "audio"):
+            item["sound"] = sound_summary(settings, item)
     return {
         "query": q or "",
         "total": total,

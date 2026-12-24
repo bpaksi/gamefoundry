@@ -434,6 +434,20 @@ def test_offline_model_host_falls_back_to_keyword_search_and_export(tmp_path: Pa
     assert sample["references"][0]["id"] == 4
 
 
+def test_a_concept_works_with_no_model_set(tmp_path: Path) -> None:
+    _seed_concept_fixture(tmp_path)
+    client = TestClient(create_app(load_settings({"DATA_DIR": str(tmp_path)})))
+
+    made = client.post("/api/concepts", json={"prompt": "A dog-like creature that growls"})
+    assert made.status_code == 201
+    session = made.json()
+    assert session["modelUsed"] is False
+    assert session["fallbackReason"] == "No model is set"
+    assert session["candidates"]
+    sample = client.get(f"/api/concepts/{session['id']}/sample")
+    assert sample.status_code == 200
+
+
 def test_non_json_model_output_falls_back_gracefully(tmp_path: Path) -> None:
     settings = _seed_concept_fixture(tmp_path)
 

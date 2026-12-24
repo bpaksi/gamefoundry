@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_MODEL_HOST_URL = "http://localhost:11434/v1"
 DEFAULT_MODEL_HOST_TIMEOUT = 30.0
 DEFAULT_MODEL_HOST_HEALTH_TIMEOUT = 2.0
 
@@ -33,7 +32,8 @@ class Settings:
     data_dir: Path
     db_path: Path
     hf_cache_dir: Path
-    model_host_url: str
+    # Blank when no model is set, which is the normal state.
+    model_host_url: str = ""
     references_dir: Path | None = None
     references_db_path: Path | None = None
     model_host_timeout: float = DEFAULT_MODEL_HOST_TIMEOUT
@@ -44,6 +44,8 @@ class Settings:
     gameart_research_model: str | None = None
     model_presets_json: str | None = None
     ondemand_cache: bool = False
+    # The Rhubarb Lip Sync program. Mouth maps are off without it.
+    rhubarb_path: Path | None = None
 
     def __post_init__(self) -> None:
         if self.references_dir is None:
@@ -61,10 +63,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         if hf_cache_raw
         else (data_dir / "hf_cache")
     )
-    model_host_url = (
-        source.get("MODEL_HOST_URL", DEFAULT_MODEL_HOST_URL).strip().rstrip("/")
-        or DEFAULT_MODEL_HOST_URL
-    )
+    model_host_url = source.get("MODEL_HOST_URL", "").strip().rstrip("/")
     model_host_timeout = _parse_positive_float(
         source.get("MODEL_HOST_TIMEOUT"),
         DEFAULT_MODEL_HOST_TIMEOUT,
@@ -85,6 +84,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         if references_db_raw and references_db_raw.strip()
         else (data_dir / "references.db")
     )
+    rhubarb = _first_non_empty(source, "RHUBARB_PATH")
     return Settings(
         data_dir=data_dir,
         db_path=data_dir / "oga.db",
@@ -111,4 +111,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ),
         ondemand_cache=(source.get("GAMEFOUNDRY_ONDEMAND_CACHE") or "").strip().lower()
         in {"1", "true", "yes", "on"},
+        rhubarb_path=Path(rhubarb).expanduser() if rhubarb else None,
     )

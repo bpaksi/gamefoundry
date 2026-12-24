@@ -4,7 +4,7 @@ import json
 import re
 from typing import Any
 
-from src.model.client import ModelHostClient, ModelHostError
+from src.model.client import NO_MODEL_REASON, ModelHostClient, ModelHostError
 
 _COLOR_TERMS: frozenset[str] = frozenset(
     {
@@ -390,7 +390,7 @@ async def plan_concept_turn(
         mode = "refine"
 
     if model_client is None:
-        return fallback_brief, fallback_queries, False, "model client not configured"
+        return fallback_brief, fallback_queries, False, NO_MODEL_REASON
 
     instruction = (
         "Return ONLY a JSON object with keys: "
@@ -499,7 +499,7 @@ async def generate_sample_prompts(
 ) -> tuple[dict[str, Any], bool, str | None]:
     fallback = synthesize_fallback_prompts(brief, pinned_assets)
     if model_client is None:
-        return fallback, False, "model client not configured"
+        return fallback, False, NO_MODEL_REASON
 
     instruction = (
         "Return ONLY a JSON object with keys: "

@@ -14,6 +14,8 @@ from src.model.presets import (
     resolve_model_request,
 )
 
+NO_MODEL_REASON = "No model is set"
+
 
 class ModelHostError(Exception):
     """Structured error raised when the upstream model host is unavailable or fails."""
@@ -102,7 +104,13 @@ class ModelHostClient:
             transport=transport,
         )
 
+    @property
+    def configured(self) -> bool:
+        return bool(self.base_url)
+
     def _make_client(self, timeout: float) -> httpx.AsyncClient:
+        if not self.configured:
+            raise ModelHostError(message=NO_MODEL_REASON, code="model_host_not_set")
         return httpx.AsyncClient(
             base_url=self.base_url,
             timeout=timeout,
@@ -295,12 +303,21 @@ class ModelHostClient:
 
     async def check_health(self) -> dict[str, Any]:
         """Probe upstream /models without raising; always returns a structured status dict."""
+        if not self.configured:
+            return {
+                "available": False,
+                "configured": False,
+                "url": None,
+                "models": [],
+                "reason": NO_MODEL_REASON,
+            }
         try:
             async with self._make_client(self.health_timeout) as client:
                 response = await client.get("/models")
         except httpx.TimeoutException:
             return {
                 "available": False,
+                "configured": True,
                 "url": self.base_url,
                 "models": [],
                 "reason": f"Timed out connecting to model host ({self.health_timeout:g}s)",
@@ -308,6 +325,7 @@ class ModelHostClient:
         except httpx.HTTPError as exc:
             return {
                 "available": False,
+                "configured": True,
                 "url": self.base_url,
                 "models": [],
                 "reason": f"Unable to reach model host: {exc}",
@@ -316,6 +334,7 @@ class ModelHostClient:
         if response.status_code >= 400:
             return {
                 "available": False,
+                "configured": True,
                 "url": self.base_url,
                 "models": [],
                 "reason": f"Upstream model host returned HTTP {response.status_code}",
@@ -326,6 +345,7 @@ class ModelHostClient:
         except ValueError:
             return {
                 "available": False,
+                "configured": True,
                 "url": self.base_url,
                 "models": [],
                 "reason": "Invalid JSON response from upstream model host",
@@ -335,6 +355,7 @@ class ModelHostClient:
         if not isinstance(data, list):
             return {
                 "available": False,
+                "configured": True,
                 "url": self.base_url,
                 "models": [],
                 "reason": "Unexpected /models payload from upstream model host",
@@ -347,6 +368,7 @@ class ModelHostClient:
         ]
         return {
             "available": True,
+            "configured": True,
             "url": self.base_url,
             "models": model_ids,
         }

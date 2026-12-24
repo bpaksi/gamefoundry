@@ -2,15 +2,15 @@
 
 Issue: [#16](https://github.com/bpaksi/gamefoundry/issues/16)
 
-GameFoundry stays local-first. Existing GameArt search, reference RAG, Concept Lab sample export, and the Ollama/MLX proxy remain the working production path.
+GameFoundry stays local-first. Existing GameArt search, reference RAG, Concept Lab sample export, and the optional model proxy remain the working production path.
 
 ## Current working integrations
 
 | Provider | Role | Cost | Live status |
 | --- | --- | --- | --- |
-| Local GameArt | Retrieve image/SFX/music references with licenses | $0 | Search works; local media cache is empty |
+| Local GameArt | Retrieve image/SFX/music references with licenses | $0 | Search works; files are fetched when used |
 | Local references | Rulebooks, notes, personal images/audio | $0 | 278 items indexed |
-| Local model host | Prompt, critique, research aliases | $0 local | Offline until Ollama/MLX is started |
+| Local model host | Prompt, critique, research aliases | $0 local | Off unless `MODEL_HOST_URL` is set |
 | Concept Lab | Prompt handoff package | $0 | Works with heuristic fallback |
 
 ## Proposed unified interface
@@ -27,6 +27,6 @@ Until the owner approves paid calls, `GET /api/providers` reports proposed gener
 
 ## Failure modes
 
-- Model host offline: keep retrieval and heuristic critique.
+- No model set, or a model that cannot be reached: keep retrieval and heuristic critique.
 - Catalog media uncached: return metadata and remote `previewUrls`; do not invent local files.
 - Paid provider missing credentials: quote and stop; do not fall through to another vendor silently.
