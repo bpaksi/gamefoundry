@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_MODEL_HOST_URL = "http://localhost:11434/v1"
 DEFAULT_MODEL_HOST_TIMEOUT = 30.0
 DEFAULT_MODEL_HOST_HEALTH_TIMEOUT = 2.0
 
@@ -33,7 +32,8 @@ class Settings:
     data_dir: Path
     db_path: Path
     hf_cache_dir: Path
-    model_host_url: str
+    # Blank when no model is set, which is the normal state.
+    model_host_url: str = ""
     references_dir: Path | None = None
     references_db_path: Path | None = None
     model_host_timeout: float = DEFAULT_MODEL_HOST_TIMEOUT
@@ -61,10 +61,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         if hf_cache_raw
         else (data_dir / "hf_cache")
     )
-    model_host_url = (
-        source.get("MODEL_HOST_URL", DEFAULT_MODEL_HOST_URL).strip().rstrip("/")
-        or DEFAULT_MODEL_HOST_URL
-    )
+    model_host_url = source.get("MODEL_HOST_URL", "").strip().rstrip("/")
     model_host_timeout = _parse_positive_float(
         source.get("MODEL_HOST_TIMEOUT"),
         DEFAULT_MODEL_HOST_TIMEOUT,

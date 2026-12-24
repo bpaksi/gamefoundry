@@ -8,7 +8,7 @@ from src.mcp.tools import TOOL_DEFINITIONS
 from src.providers import list_providers
 from src.references import check_references_health
 
-SERVICE_VERSION = "0.3.0"
+SERVICE_VERSION = "0.4.0"
 
 IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
     {"id": "health", "endpoint": "GET /health", "status": "implemented"},
@@ -49,17 +49,18 @@ PROPOSED_CAPABILITIES: tuple[dict[str, str], ...] = (
 def availability_status(
     *,
     gameart: dict[str, Any],
-    references: dict[str, Any],
     model_host: dict[str, Any],
 ) -> str:
+    """Only what was asked for and is not working counts.
+
+    An empty media cache, no reference library and no model are all normal, and each says so in
+    its own part of the payload.
+    """
     if not gameart.get("ready"):
         return "unavailable"
-    media_ready = bool((gameart.get("mediaCache") or {}).get("ready"))
-    refs_ready = bool(references.get("ready"))
-    model_ready = bool(model_host.get("available"))
-    if media_ready and refs_ready and model_ready:
-        return "ready"
-    return "degraded"
+    if model_host.get("configured") and not model_host.get("available"):
+        return "degraded"
+    return "ready"
 
 
 def build_health_payload(
@@ -68,7 +69,7 @@ def build_health_payload(
 ) -> dict[str, Any]:
     gameart = check_gameart_health(settings)
     references = check_references_health(settings)
-    status = availability_status(gameart=gameart, references=references, model_host=model_host)
+    status = availability_status(gameart=gameart, model_host=model_host)
     return {
         "ok": True,
         "status": status,
@@ -119,7 +120,7 @@ def build_diagnostics(
 
     if not health["gameart"].get("ready"):
         issues.append({"id": "oga-db-missing", "severity": "error"})
-        recovery.append("Mount ./data containing oga.db and restart the container.")
+        recovery.append(f"Put oga.db in {settings.data_dir} and restart GameFoundry.")
     media = health["gameart"].get("mediaCache") or {}
     if health["gameart"].get("ready") and not media.get("ready"):
         issues.append({"id": "catalog-media-uncached", "severity": "warning"})
@@ -129,14 +130,17 @@ def build_diagnostics(
         )
     if not health["references"].get("ready"):
         issues.append({"id": "references-unindexed", "severity": "warning"})
-        recovery.append("POST /api/references/reindex after placing files in ./data/references.")
+        recovery.append(
+            f"POST /api/references/reindex after placing files in {settings.references_dir}."
+        )
     elif health["references"].get("stale"):
         issues.append({"id": "references-stale", "severity": "warning"})
         recovery.append("POST /api/references/reindex to refresh the local reference index.")
-    if not model_host.get("available"):
+    if model_host.get("configured") and not model_host.get("available"):
         issues.append({"id": "model-host-offline", "severity": "warning"})
         recovery.append(
-            "Start native Ollama or MLX on macOS. Concept Lab and critique fall back to heuristics."
+            f"Check the model at {model_host.get('url')}, or unset MODEL_HOST_URL. "
+            "Concept Lab and critique use their built-in rules meanwhile."
         )
 
     return {

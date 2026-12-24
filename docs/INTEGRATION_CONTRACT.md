@@ -1,6 +1,6 @@
 # GameFoundry integration contract
 
-Version: `0.3.0`  
+Version: `0.4.0`  
 Canonical tracking issue: [#12](https://github.com/bpaksi/gamefoundry/issues/12)  
 Base URL: `http://127.0.0.1:8000`
 
@@ -17,9 +17,14 @@ This contract is for ArtDesign (`bpaksi/bloodtower`) and other consumers. Existi
 | `gameart.ready` | `oga.db` is readable. |
 | `gameart.mediaCache.ready` | At least one local catalog image/audio file is cached. |
 | `references.ready` | `references.db` is readable. |
-| `modelHost.available` | Native Ollama/MLX responded. |
+| `modelHost.configured` | A model is set. `false` is the normal state. |
+| `modelHost.available` | The model that is set answered. |
 
-`degraded` means catalog search can still work while media cache, references, or the model host is missing. Concept Lab and critique fall back to deterministic heuristics when the model host is offline.
+- `unavailable`: the catalog is missing.
+- `degraded`: something that was set up is not working. Today that is a model that is set and does not answer.
+- `ready`: everything else. **Changed in 0.4.0:** an empty media cache, a missing reference library and having no model used to make it `degraded`. They are normal, so read each part's own `ready` or `available` instead.
+
+With no model set, `modelHost` is `{"available": false, "configured": false, "url": null, "models": [], "reason": "No model is set"}`. Concept Lab and critique use their built-in rules whenever there is no model or it does not answer.
 
 ## Implemented endpoints
 
@@ -32,14 +37,14 @@ This contract is for ArtDesign (`bpaksi/bloodtower`) and other consumers. Existi
 | `GET` | `/api/diagnostics` | Issues, recovery steps, provider registry. |
 | `GET` | `/api/providers` | Read-only provider list with cost fields. Paid providers are never called. |
 
-Example `GET /health` (degraded, live 2026-12-23):
+Example `GET /health` with no model set:
 
 ```json
 {
   "ok": true,
-  "status": "degraded",
+  "status": "ready",
   "service": "gamefoundry",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "gameart": {
     "ready": true,
     "dbPath": "/data/oga.db",
@@ -59,8 +64,10 @@ Example `GET /health` (degraded, live 2026-12-23):
   },
   "modelHost": {
     "available": false,
-    "url": "http://host.docker.internal:11434/v1",
-    "models": []
+    "configured": false,
+    "url": null,
+    "models": [],
+    "reason": "No model is set"
   }
 }
 ```
@@ -133,25 +140,25 @@ Consumers should render `previewUrls` when `cacheStatus.cachedFilesCount` is 0. 
 | `POST` | `/api/concepts/{id}/references` | Pin/reject. |
 | `GET` | `/api/concepts/{id}/sample` | `gamefoundry.sample.v1`. Additive `localReferences`. |
 
-When the model host is offline, `modelUsed` is `false` and `fallbackReason` explains the heuristic brief.
+With no model, or one that does not answer, `modelUsed` is `false` and `fallbackReason` explains the heuristic brief.
 
-GameFoundry waits `MODEL_HOST_TIMEOUT` seconds for each model-host chat completion. The Compose default is `150`. If the process starts without that variable, the in-process default is `30`. A timeout still returns HTTP 200 with `modelUsed: false` and `fallbackReason` of `Timed out waiting for model host at <url>`. Clients should wait longer than this limit so GameFoundry's fallback answer can arrive; ArtDesign waits 180 seconds, so keep `MODEL_HOST_TIMEOUT` below 180.
+GameFoundry waits `MODEL_HOST_TIMEOUT` seconds for each model-host chat completion. It is `30` when that variable is not set. A timeout still returns HTTP 200 with `modelUsed: false` and `fallbackReason` of `Timed out waiting for model host at <url>`. Clients should wait longer than this limit so GameFoundry's fallback answer can arrive; ArtDesign waits 180 seconds, so keep `MODEL_HOST_TIMEOUT` below 180.
 
 ### Model host (`/v1/*`) — implemented, compatible
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/v1/models` | Upstream models plus aliases, including `gameart-research`. Offline: 503 OpenAI-style error. |
+| `GET` | `/v1/models` | Upstream models plus aliases, including `gameart-research`. No model, or offline: 503 OpenAI-style error. |
 | `POST` | `/v1/chat/completions` | Proxy. Additive `use_references`, `reference_collection`, `reference_limit`, `enable_reference_tools`. Successful grounded responses may include `gamefoundry_references`. |
 
-Offline error:
+With no model set, both answer this. A model that is set and cannot be reached gives `model_host_offline` instead.
 
 ```json
 {
   "error": {
-    "message": "Unable to reach model host at http://host.docker.internal:11434/v1: ...",
+    "message": "No model is set",
     "type": "model_host_unavailable",
-    "code": "model_host_offline"
+    "code": "model_host_not_set"
   }
 }
 ```
@@ -196,7 +203,8 @@ Registration:
 | Validation | 400 | FastAPI `{"detail": ...}` |
 | Missing asset/session/project/reference | 404 | `{"detail": ...}` |
 | Catalog or references unavailable | 503 | `{"detail": ...}` |
-| Model host offline on `/v1/*` | 503 | OpenAI `error` object |
+| No model set, on `/v1/*` | 503 | OpenAI `error` with `code: "model_host_not_set"` |
+| Model host offline on `/v1/*` | 503 | OpenAI `error` with `code: "model_host_offline"` |
 | Model host timeout on `/v1/*` | 503 | OpenAI `error` with `code: "model_host_timeout"` and message `Timed out waiting for model host at <url>` |
 | Model host timeout on concept or critique | 200 | `modelUsed: false`, `fallbackReason: "Timed out waiting for model host at <url>"` |
 | Uncached catalog file | 404 | `{"detail": "... not cached locally"}` |
@@ -207,11 +215,11 @@ Registration:
 These are listed so ArtDesign does not depend on them yet:
 
 - `POST /api/providers/{id}/generate` paid image/voice/sfx/music generation ([#16](https://github.com/bpaksi/gamefoundry/issues/16))
-- Native Mac Ollama/MLX remains optional; default local inference is the Compose `ollama` service ([#20](https://github.com/bpaksi/gamefoundry/issues/20))
 
 ## Version compatibility
 
 - `0.1.0` consumers of `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, and `/mcp` continue to work.
 - `0.2.0` adds fields and endpoints; it does not remove or rename existing ones.
 - `0.3.0` adds playing and listing sounds; it does not remove or rename existing ones.
+- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It does not remove or rename a field.
 - Sample export schema remains `gamefoundry.sample.v1`.

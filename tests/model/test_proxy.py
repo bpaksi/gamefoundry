@@ -268,6 +268,7 @@ def test_health_reports_online_and_offline_model_host(tmp_path: Path) -> None:
     online_host = online_resp.json()["modelHost"]
     assert online_host == {
         "available": True,
+        "configured": True,
         "url": "http://mock-model-host:11434/v1",
         "models": ["llama3.2", "llava"],
     }

@@ -7,7 +7,7 @@ from typing import Any
 
 from src.config import Settings
 from src.gameart.service import search_assets
-from src.model.client import ModelHostClient, ModelHostError
+from src.model.client import NO_MODEL_REASON, ModelHostClient, ModelHostError
 from src.projects.store import (
     ProjectStore,
     ProjectValidationError,
@@ -351,7 +351,7 @@ async def critique_project(
         "citations": research_result["citations"],
         "critique": fallback,
         "modelUsed": False,
-        "fallbackReason": "Model host unavailable; used deterministic critique",
+        "fallbackReason": NO_MODEL_REASON,
     }
     if model_client is None:
         return payload
