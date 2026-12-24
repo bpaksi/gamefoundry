@@ -16,6 +16,14 @@ PROVIDER_REGISTRY: tuple[dict[str, Any], ...] = (
         "notes": "Searches oga.db and streams locally cached files when present.",
     },
     {
+        "id": "museums",
+        "modality": "image",
+        "kind": "retrieval",
+        "status": "implemented",
+        "cost": {"currency": "USD", "unit": "request", "amount": 0, "billing": "free"},
+        "notes": "Public-domain works from museums with open APIs. Sends the search words only.",
+    },
+    {
         "id": "local-references",
         "modality": "document-image-audio",
         "kind": "retrieval",

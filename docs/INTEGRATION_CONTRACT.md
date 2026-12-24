@@ -151,6 +151,56 @@ Uncached file error:
 
 Consumers should render `previewUrls` when `cacheStatus.cachedFilesCount` is 0. GameFoundry does **not** download the full corpus. It caches files only for pinned, exported, or explicitly requested assets ([#18](https://github.com/bpaksi/gamefoundry/issues/18)).
 
+### Museums (`/api/museums/*`)
+
+Public-domain works from museums with an open API and no key ([#23](https://github.com/bpaksi/gamefoundry/issues/23)). Today that is the Art Institute of Chicago, `artic`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/museums/search?q=&limit=&offset=` | Works from every museum. `limit` (at most 50) and `offset` are for each museum. |
+| `GET` | `/api/museums/{museum}/works/{id}` | One work, in the same shape. 404 when there is none, or it is not public domain with a picture. 502 when the museum fails. |
+
+```json
+{
+  "query": "storm at sea",
+  "total": 10000,
+  "limit": 1,
+  "offset": 0,
+  "hasMore": true,
+  "items": [
+    {
+      "id": "110507",
+      "museum": "artic",
+      "title": "In the Sea",
+      "artist": "Arnold Böcklin",
+      "date": "1883",
+      "credit": "Art Institute of Chicago, Joseph Winterbotham Collection",
+      "artType": "Painting",
+      "modality": "image",
+      "author": "Arnold Böcklin",
+      "description": "",
+      "url": "https://www.artic.edu/artworks/110507",
+      "sourceRepo": "artic",
+      "tags": [],
+      "licenses": ["CC0"],
+      "attribution": {"creditLine": "…"},
+      "previewUrls": ["https://www.artic.edu/iiif/2/fa81bfb9-5a07-5e3c-33b4-4efde68981c8/full/843,/0/default.jpg"],
+      "pictureUrl": "https://www.artic.edu/iiif/2/fa81bfb9-5a07-5e3c-33b4-4efde68981c8/full/843,/0/default.jpg",
+      "files": [],
+      "workUrl": "/api/museums/artic/works/110507"
+    }
+  ],
+  "errors": []
+}
+```
+
+- `id` is a string and belongs to its `museum`, so keep both.
+- `pictureUrl` is the picture at 843 px wide, on the museum's own site. `previewUrls` holds the same address, and `files` is always empty: GameFoundry keeps no copy.
+- Works with no picture, or not marked public domain by the museum, are never returned. `description` is always empty, since the museum licenses its texts CC-BY.
+- A museum that fails is in `errors` as `{"museum": "artic", "reason": "…"}`, and the others still answer. The search itself is still 200.
+- The museum gets the search words, the paging and the names of the fields, and nothing else.
+- `/health` has `museums`: for each one `available`, `checkedAt` and `reason`, from its last answer. Before the first search `available` is `null`. It never asks the museum, and never changes `status`.
+
 ### References (`/api/references/*`) — implemented
 
 | Method | Path | Notes |
@@ -253,5 +303,5 @@ These are listed so ArtDesign does not depend on them yet:
 - `0.1.0` consumers of `/health`, `/api/art/*`, `/api/concepts/*`, `/v1/*`, and `/mcp` continue to work.
 - `0.2.0` adds fields and endpoints; it does not remove or rename existing ones.
 - `0.3.0` adds playing and listing sounds; it does not remove or rename existing ones.
-- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It adds the `effects` and `ambience` types and `sound` on each result, and puts sound-only searches in a new order. It does not remove or rename a field.
+- `0.4.0` makes no model the normal state, and changes what `degraded` means (see Availability states). It adds museums, the `effects` and `ambience` types and `sound` on each result, and puts sound-only searches in a new order. It does not remove or rename a field.
 - Sample export schema remains `gamefoundry.sample.v1`.

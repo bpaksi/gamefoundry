@@ -25,6 +25,12 @@ IMPLEMENTED_CAPABILITIES: tuple[dict[str, str], ...] = (
         "status": "implemented",
     },
     {"id": "gameart-facets", "endpoint": "GET /api/art/facets", "status": "implemented"},
+    {"id": "museum-search", "endpoint": "GET /api/museums/search", "status": "implemented"},
+    {
+        "id": "museum-work",
+        "endpoint": "GET /api/museums/{museum}/works/{id}",
+        "status": "implemented",
+    },
     {"id": "references", "endpoint": "/api/references/*", "status": "implemented"},
     {"id": "concepts", "endpoint": "/api/concepts/*", "status": "implemented"},
     {"id": "model-proxy", "endpoint": "/v1/*", "status": "implemented"},
@@ -63,9 +69,15 @@ def availability_status(
     return "ready"
 
 
+def optional_parts(state: Any) -> dict[str, Any]:
+    """Parts that report on themselves and never change `status`. Nothing is asked for this."""
+    return {"museums": state.museums.health()}
+
+
 def build_health_payload(
     settings: Settings,
     model_host: dict[str, Any],
+    optional: dict[str, Any],
 ) -> dict[str, Any]:
     gameart = check_gameart_health(settings)
     references = check_references_health(settings)
@@ -78,14 +90,16 @@ def build_health_payload(
         "gameart": gameart,
         "references": references,
         "modelHost": model_host,
+        **optional,
     }
 
 
 def build_capabilities(
     settings: Settings,
     model_host: dict[str, Any],
+    optional: dict[str, Any],
 ) -> dict[str, Any]:
-    health = build_health_payload(settings, model_host)
+    health = build_health_payload(settings, model_host, optional)
     return {
         "service": "gamefoundry",
         "version": SERVICE_VERSION,
@@ -106,6 +120,7 @@ def build_capabilities(
             "gameart": health["gameart"],
             "references": health["references"],
             "modelHost": health["modelHost"],
+            **optional,
         },
     }
 
@@ -113,8 +128,9 @@ def build_capabilities(
 def build_diagnostics(
     settings: Settings,
     model_host: dict[str, Any],
+    optional: dict[str, Any],
 ) -> dict[str, Any]:
-    health = build_health_payload(settings, model_host)
+    health = build_health_payload(settings, model_host, optional)
     issues: list[dict[str, str]] = []
     recovery: list[str] = []
 
@@ -142,6 +158,11 @@ def build_diagnostics(
             f"Check the model at {model_host.get('url')}, or unset MODEL_HOST_URL. "
             "Concept Lab and critique use their built-in rules meanwhile."
         )
+
+    for museum_id, museum in health["museums"].items():
+        if museum["available"] is False:
+            issues.append({"id": f"museum-{museum_id}", "severity": "warning"})
+            recovery.append(f"{museum['reason']}. Search again later; the rest still works.")
 
     return {
         "service": "gamefoundry",
