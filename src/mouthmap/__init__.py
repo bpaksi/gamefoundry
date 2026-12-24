@@ -16,6 +16,7 @@ import re
 import signal
 import subprocess
 import tempfile
+import time
 import wave
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
@@ -45,6 +46,8 @@ SILENT_BELOW = 100
 _WINDOW = RATE // 20
 # How often to look whether the caller is still there.
 _LOOK_EVERY = 0.25
+# How long a Rhubarb that did not start is left alone before it is tried again.
+_TRY_AGAIN_AFTER = 60.0
 
 
 @dataclass(frozen=True)
@@ -78,17 +81,23 @@ class MouthMaps:
     folder: Path | None = None
     _busy: bool = False
     _checked: tuple[tuple[str, int], str | None, str | None] | None = None
+    _checked_at: float = 0.0
 
     def _look(self) -> tuple[str | None, str | None]:
-        """Rhubarb's version, or why it cannot be used. The program is asked once."""
+        """Rhubarb's version, or why it cannot be used. One that starts is asked once."""
         if self.rhubarb is None:
             return None, "Rhubarb is not installed, so mouth maps are off"
         try:
             key = (str(self.rhubarb), self.rhubarb.stat().st_mtime_ns)
         except OSError:
             return None, f"There is no Rhubarb at {self.rhubarb}"
-        if self._checked is None or self._checked[0] != key:
+        known = self._checked is not None and self._checked[0] == key
+        if known and self._checked[1] is None:
+            # A slow moment must not turn mouth maps off until the next restart.
+            known = time.monotonic() - self._checked_at < _TRY_AGAIN_AFTER
+        if not known:
             self._checked = (key, *_version(self.rhubarb))
+            self._checked_at = time.monotonic()
         return self._checked[1], self._checked[2]
 
     def health(self) -> dict[str, Any]:
@@ -170,10 +179,16 @@ class MouthMaps:
 
     async def _convert(self, source: Path, dest: Path, input_format: str, folder: Path) -> None:
         """Any input as 16-bit mono WAV, cut just past the longest allowed."""
+        with source.open("rb") as handle:
+            start = handle.read(12)
+        # A WAV written down a pipe gives its length as unknown. ffmpeg calls its end damage.
+        unknown_length = start[4:] == b"\xff\xff\xff\xffWAVE" and input_format == "wav"
         code, said = await _run(
             [
                 imageio_ffmpeg.get_ffmpeg_exe(),
                 *("-nostdin", "-v", "error"),
+                # Without this a cut or damaged recording is read as far as it goes.
+                *(() if unknown_length else ("-xerror",)),
                 *("-protocol_whitelist", "file", "-f", input_format, "-i", str(source)),
                 *("-map", "0:a:0", "-vn", "-sn", "-dn", "-t", f"{self.limits.sound_seconds + 1:g}"),
                 *("-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", "-f", "wav", str(dest)),

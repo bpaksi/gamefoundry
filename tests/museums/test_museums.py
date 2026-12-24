@@ -53,7 +53,7 @@ def test_a_search_returns_works_and_sends_only_the_words(tmp_path: Path) -> None
     body = _client(tmp_path, handler).get(
         "/api/museums/search", params={"q": " storm at sea ", "limit": 1, "offset": 3}
     ).json()
-    assert (body["total"], body["hasMore"], body["errors"]) == (10_000, True, [])
+    assert (body["total"], body["hasMore"], body["errors"]) == (1_000, True, [])
     (work,) = body["items"]
     assert work["attribution"]["required"] is False
     expected = {
@@ -80,6 +80,26 @@ def test_a_search_returns_works_and_sends_only_the_words(tmp_path: Path) -> None
     assert (sent["q"], sent["from"], sent["limit"]) == ("storm at sea", 3, 1)
     assert {"term": {"is_public_domain": True}} in sent["query"]["bool"]["filter"]
     assert "description" not in sent["fields"]
+
+
+def test_the_last_page_stops_where_the_museum_does(tmp_path: Path) -> None:
+    asked: list[tuple[int, int]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)
+        asked.append((sent["from"], sent["limit"]))
+        return _answer(IN_THE_SEA)
+
+    client = _client(tmp_path, handler)
+    more = []
+    for offset in (960, 990, 1000):
+        body = client.get(
+            "/api/museums/search", params={"q": "sea", "limit": 20, "offset": offset}
+        ).json()
+        assert (body["total"], body["errors"]) == (1_000, [])
+        more.append(body["hasMore"])
+    assert more == [True, False, False]
+    assert asked == [(960, 20), (990, 10)]
 
 
 def test_the_same_work_by_its_id(tmp_path: Path) -> None:
@@ -127,6 +147,7 @@ def test_an_unknown_work_or_museum_is_404_and_asks_nothing(tmp_path: Path) -> No
     client = _client(tmp_path, handler)
     for path in ("artic/works/1", "artic/works/abc", "artic/works/..%2F1", "louvre/works/1"):
         assert client.get(f"/api/museums/{path}").status_code == 404
+    assert client.get(f"/api/museums/artic/works/{'0' * 40}").status_code == 404
 
 
 def _refused(request: httpx.Request) -> httpx.Response:

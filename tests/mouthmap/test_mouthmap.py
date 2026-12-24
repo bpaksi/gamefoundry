@@ -122,6 +122,47 @@ def test_ogg_and_m4a_work_too(tmp_path: Path, name: str, codec: str, kind: str) 
     assert answer.json()["seconds"] == pytest.approx(1.0, abs=0.1)
 
 
+@pytest.mark.parametrize(
+    ("name", "kind"), [("line.wav", "audio/wav"), ("line.m4a", "audio/mp4")]
+)
+def test_a_recording_cut_short_is_refused(tmp_path: Path, name: str, kind: str) -> None:
+    source = recording(tmp_path / "whole.wav", 4)
+    made = tmp_path / name
+    # The index first, so a cut file still opens.
+    command = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(source)]
+    subprocess.run(
+        [*command, *(["-movflags", "+faststart"] if name.endswith("m4a") else []), str(made)],
+        check=True,
+    )
+    whole = made.read_bytes()
+    rig = Rig(tmp_path)
+    assert rig.send(whole, kind).status_code == 200
+    answer = rig.send(whole[: len(whole) // 2], kind)
+    assert answer.status_code == 422
+    assert "damaged" in answer.json()["detail"]
+
+
+def test_a_wav_written_down_a_pipe_is_whole(tmp_path: Path) -> None:
+    source = recording(tmp_path / "line.wav")
+    command = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(source), "-f", "wav", "-"]
+    piped = subprocess.run(command, check=True, capture_output=True).stdout
+    assert piped[4:8] == b"\xff" * 4
+    answer = Rig(tmp_path).send(piped)
+    assert (answer.status_code, answer.json()["seconds"]) == (200, 1.0)
+
+
+def test_a_rhubarb_that_did_not_start_is_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = Rig(tmp_path)
+    starts = iter([(None, "Rhubarb is installed but does not start"), ("1.14.0", None)])
+    monkeypatch.setattr("src.mouthmap._version", lambda _: next(starts))
+    assert rig.maps.health()["available"] is False
+    assert rig.maps.health()["available"] is False
+    monkeypatch.setattr("src.mouthmap._TRY_AGAIN_AFTER", 0.0)
+    assert [rig.maps.health()["available"] for _ in range(2)] == [True, True]
+
+
 def _silent(folder: Path) -> bytes:
     return recording(folder / "silent.wav", level=0).read_bytes()
 

@@ -68,7 +68,16 @@ Example `GET /health` with no model set:
     "url": null,
     "models": [],
     "reason": "No model is set"
-  }
+  },
+  "museums": {
+    "artic": {
+      "name": "Art Institute of Chicago",
+      "available": null,
+      "checkedAt": null,
+      "reason": "Not asked yet"
+    }
+  },
+  "mouthMap": {"available": true, "rhubarb": "1.14.0"}
 }
 ```
 
@@ -163,7 +172,7 @@ Public-domain works from museums with an open API and no key ([#23](https://gith
 ```json
 {
   "query": "storm at sea",
-  "total": 10000,
+  "total": 1000,
   "limit": 1,
   "offset": 0,
   "hasMore": true,
@@ -194,12 +203,13 @@ Public-domain works from museums with an open API and no key ([#23](https://gith
 }
 ```
 
+- `total` is what can be paged to. The Art Institute gives nothing past its 1,000th result, so `total` stops there.
 - `id` is a string and belongs to its `museum`, so keep both.
 - `pictureUrl` is the picture at 843 px wide, on the museum's own site. `previewUrls` holds the same address, and `files` is always empty: GameFoundry keeps no copy.
 - Works with no picture, or not marked public domain by the museum, are never returned. `description` is always empty, since the museum licenses its texts CC-BY.
 - A museum that fails is in `errors` as `{"museum": "artic", "reason": "…"}`, and the others still answer. The search itself is still 200.
-- The museum gets the search words, the paging and the names of the fields, and nothing else.
-- `/health` has `museums`: for each one `available`, `checkedAt` and `reason`, from its last answer. Before the first search `available` is `null`. It never asks the museum, and never changes `status`.
+- The museum gets the search words, the paging, the names of the fields and the two filters (public domain, has a picture), and nothing else.
+- `/health` has `museums`: for each one `available`, `checkedAt`, and a `reason` when it is not available, from its last answer. Before the first search `available` is `null`. It never asks the museum, and never changes `status`.
 
 ### Mouth map (`POST /api/mouth-map`)
 
@@ -230,6 +240,7 @@ curl -H 'Content-Type: audio/wav' -H 'Mouth-Map-Words: The%20road%20is%20closed.
 - `shapes` are in order, touch each other and cover the whole recording. `X` is a closed mouth at rest, and `A` to `H` are Rhubarb's eight speaking shapes.
 - `sha256` is of the recording as it was sent, so a map can be matched to its take.
 - **Wait longer than 180 seconds for the answer.** A 3 second line takes about 5 seconds, and one of 60 seconds nearly 2 minutes.
+- An OGG, or a WAV that gives its length as unknown, cannot be told from a short one when it was cut off. Compare `seconds` with the length you expect.
 - Nothing is kept: the recording is deleted after the answer, whatever it is. Hanging up stops the work.
 
 | HTTP | When |

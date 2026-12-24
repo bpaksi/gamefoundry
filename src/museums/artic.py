@@ -16,9 +16,10 @@ PICTURE = "https://www.artic.edu/iiif/2/{image}/full/843,/0/default.jpg"
 FIELDS = (
     "id,title,artist_title,date_display,credit_line,is_public_domain,image_id,artwork_type_title"
 )
-# The museum refuses to page further than this.
-LAST_RESULT = 10_000
+# The museum answers 403 to anything past this, whatever its total says (seen 2026-12-24).
+LAST_RESULT = 1_000
 _IMAGE_ID = re.compile(r"[0-9a-f-]{36}")
+_WORK_ID = re.compile(r"[0-9]{1,10}")
 
 
 class ArtInstituteOfChicago:
@@ -26,7 +27,8 @@ class ArtInstituteOfChicago:
     name = "Art Institute of Chicago"
 
     async def search(self, client: httpx.AsyncClient, q: str, limit: int, offset: int) -> Found:
-        if offset + limit > LAST_RESULT:
+        limit = min(limit, LAST_RESULT - offset)
+        if limit <= 0:
             return Found(total=LAST_RESULT)
         body = await ask(
             client,
@@ -55,7 +57,7 @@ class ArtInstituteOfChicago:
         return Found(total=min(total, LAST_RESULT), works=[work for work in works if work])
 
     async def work(self, client: httpx.AsyncClient, work_id: str) -> Work:
-        if not work_id.isascii() or not work_id.isdigit():
+        if not _WORK_ID.fullmatch(work_id):
             raise WorkNotFoundError("No such work")
         body = await ask(client, "GET", f"{API}/{work_id}", params={"fields": FIELDS})
         try:

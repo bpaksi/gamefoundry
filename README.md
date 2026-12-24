@@ -22,11 +22,11 @@ It needs Python 3.12 and nothing else.
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-DATA_DIR=./data uvicorn src.main:app --host 127.0.0.1 --port 8000
+GAMEFOUNDRY_ONDEMAND_CACHE=true DATA_DIR=./data uvicorn src.main:app --host 127.0.0.1 --port 8000
 curl http://127.0.0.1:8000/health
 ```
 
-`GET /health` says `ready` once the catalog is there. An empty media cache, no reference library and no model are all normal, and each has its own entry. It has no login, so keep it on `127.0.0.1`.
+`GET /health` says `ready` once the catalog, `oga.db`, is in the data folder. It is a copied file: nothing here makes one. An empty media cache, no reference library and no model are all normal, and each has its own entry. It has no login, so keep it on `127.0.0.1`.
 
 **On Hammer** it runs as the `foundry-gamefoundry` service, under its own user, with its data in `/var/lib/foundry/gamefoundry`. [`gamefoundry-install` in bpaksi/foundry](https://github.com/bpaksi/foundry/pull/102) installs and updates it.
 
