@@ -40,6 +40,8 @@ SOUNDS = [
     _sound(110, "Mists of the marsh", "Music", tags=["ambient"]),
     _sound(111, "Footstep on gravel"),
     _sound(112, "Thunderstorm loop", tags=["seamless"]),
+    _sound(113, "Finished!", tags=["bell", "chime", "chimes"], description="A chime."),
+    _sound(114, "Church bell", description="Recorded from the far side of a village square."),
 ]
 
 
@@ -66,6 +68,11 @@ def ids(body: dict[str, Any]) -> list[int]:
 def test_the_word_beats_a_neighbour_and_a_longer_word(client: TestClient) -> None:
     # Title, then description, then a neighbour, then the start of "crowd".
     assert ids(search(client, "crow", "effects")) == [102, 104, 103, 101]
+
+
+def test_the_word_in_the_title_beats_it_in_a_tag(client: TestClient) -> None:
+    # Even when the tagged one has more of the neighbours.
+    assert ids(search(client, "bell", "effects")) == [114, 113]
 
 
 def test_entries_with_every_word_come_first(client: TestClient) -> None:
